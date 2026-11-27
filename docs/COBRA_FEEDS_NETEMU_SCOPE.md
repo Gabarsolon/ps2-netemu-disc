@@ -148,12 +148,39 @@ it needs the actual secure PS2 disc-auth handshake (cmd 0x4b -> ss_server3 secur
 module + disc keys), which is NOT a replayable ATAPI CDB from the netemu
 partition.
 
-**Route A (replay auth as plain ATAPI from the netemu) is empirically BLOCKED**
-for the buildable cases. The direct/firmware optical-read route cannot get sector
-content without reproducing the secure-module auth, which needs keys the netemu
-partition does not hold. Realistic remaining paths: **B. run ps2_softemu itself**
-(it has the whole auth subsystem), or **C. stage disc -> HDD ISO** (copy, against
-the no-copy goal). Both are large efforts; B preserves "play from the disc" best.
+**Route A as plain ATAPI is blocked, BUT the auth is a VUART message — Route A'
+revives.** Disasm of the softemu send/reply primitives (local_only/
+softemu_send_asm.txt):
+- `0x42c74` send: `li r11,0xa3; sc 1` = **lv1_write_virtual_uart (163)**, args
+  (port=10, block, 0x70).
+- `0x42d14` reply: `li r11,0xa2; sc 1` = **lv1_read_virtual_uart (162)**.
+
+So `ps2_disc_auth` does NOT do the crypto itself and does NOT use raw 248 ATAPI.
+It **sends a VUART message (magic 0xface, cmd 0x4b, 0x70 bytes) to the system
+manager**, which performs the drive auth with the disc keys and replies. The keys
+live in sysmgr/ss_server3, not in the emulator. The emulator only asks.
+
+**Why porting is feasible:** the netemu already uses VUART (guest wires VUART 2
+for its own sysmgr comms, DISC_READ_WALL.md). So the netemu CAN issue
+lv1_write/read_virtual_uart. Porting the auth ~= make the netemu send the same
+0xface/0x4b auth message over VUART to the sysmgr port; sysmgr (present on 4.93)
+does the auth and the drive unlocks. My earlier "needs keys the netemu can't
+access" was WRONG — the keys are in sysmgr, reachable by VUART.
+
+Remaining unknowns (testable): the exact VUART port/channel of the auth service
+(softemu used port 10 for the send arg; the netemu's sysmgr VUART is 2), the
+3.55->4.93 message-format compatibility, and whether sysmgr auths the drive for
+the netemu partition's session.
+
+## Probe 7w (next build): replay the auth VUART message from the netemu
+
+Add `lv1_write_virtual_uart` (163) and `lv1_read_virtual_uart` (162) stubs to the
+probe. Build the softemu's 0x70-byte auth block (0xface, 0x5000/0x5005, cmd 0x4b),
+write it over VUART to the sysmgr port, read the reply, then READ(10) LBA 16 and
+check for content. This is the concrete test of Route A' (VUART auth).
+
+Superseded note: paths B (run softemu) and C (HDD ISO) remain as fallbacks, but
+Route A' (VUART auth replay) is now the recommended direct path.
 
 ## Precise remaining RE target (superseded by 7v for Route A; kept for reference)
 
