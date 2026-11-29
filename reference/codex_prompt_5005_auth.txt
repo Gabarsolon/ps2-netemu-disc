@@ -1,0 +1,52 @@
+Device-compatibility engineering task on the owner's own PS3 console firmware,
+decode only. No files are modified. Work entirely offline with pyghidra.
+
+GOAL
+Two firmware modules implement the same optical-drive media-identification
+exchange. One module (the software emulator) performs it successfully and reads
+the owner's own discs; the other partition's request gets a non-ready status.
+Print the decompiled functions so the exact request bytes and the status
+meaning can be compared by hand. DO NOT write a synthesized conclusion or a
+findings file; just PRINT the decompilation blocks. Printing raw decompilation
+is the deliverable.
+
+ENVIRONMENT
+Ghidra via pyghidra (HeadlessPyGhidraLauncher, JVM -Xmx3G, one job at a time),
+PPC64 BE, ELFv1. Same loader you used for ss_server1.elf: map PT_LOAD
+segments, set r2 = TOC from entry+8, then decompile each requested address and
+print its full C plus, where noted, its assembly. For every function, also
+recurse one level: print the decompilation of each func_0x........ it calls.
+
+MODULE 1: local_only/analysis/p0i/modules/ss_server1.elf
+This module serves operation id 0x5005 (the media-identification key exchange).
+Print the decompilation (and assembly) of:
+- 0x8001E724   (the 0x5005 executor)
+- 0x80020638   (the 0x5005 helper it calls)
+- every function those two call, one level deep
+Then, in the 0x5005 helper and its callees, find and print every place a small
+integer status is produced that could become 0x16 (22 decimal) or 0x0005, and
+every place a reply field at object offset +0x38 (a key-valid flag byte) or the
+16-byte regions at +0x40 / +0x50 / +0x60 are written. Print those functions in
+full. If a status comes from a table or a called function, print that too.
+
+MODULE 2: local_only/fw355/out/ps2_softemu.elf
+This module builds the request that works. Print the decompilation (and
+assembly) of:
+- 0x0008B2BC   (builds the 0x70-byte media-id message and sends it)
+- 0x0022130C   (the caller that drives the exchange and reads the reply)
+- 0x00088C88   and 0x00088B9C   (the drive-command transport)
+- 0x00042C74   and 0x00042D14   (the message send and reply primitives)
+- every function those call, one level deep
+For 0x0008B2BC specifically, print enough that every byte of the 0x70-byte
+message can be read off: the value written at message offset +0x00, +0x04,
++0x08, +0x10, +0x18, +0x30, +0x38, +0x39, +0x40, and any other non-zero field,
+and the port number passed to the send primitive.
+
+OUTPUT
+Print each function as:
+  DECOMP <address>
+  <full C>
+  <assembly if requested>
+and nothing else. No prose summary, no written-out conclusion, no new file.
+If an address does not decompile as expected, print NO_FUNCTION <address> and
+move on.

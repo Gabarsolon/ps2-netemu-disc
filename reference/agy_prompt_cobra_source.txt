@@ -1,0 +1,43 @@
+Web research + public source extraction. Owner-run hobby project on their own
+PS3 slim (non-BC, Cobra + webMAN MOD) and their own PS2 disc. We need the EXACT
+steps Cobra performs in GameOS to recognise and authenticate a physical PS2
+disc, so the same steps can be reproduced inside the PS2 emulator partition.
+
+All sources are PUBLIC open-source CFW code (Cobra payload, webMAN-MOD,
+PS3HEN, Mamba). Read the actual source files and quote exact function bodies,
+file paths, and the GitHub URLs. Prefer: github aldostools/webMAN-MOD,
+github (Cobra / Mamba / PS3HEN payload repos, e.g. NzV/Mamba, the Cobra 8.x
+stage2 source, psdevwiki Cobra syscall list), and forum posts that paste the
+code.
+
+EXTRACT THESE, with exact code and file:line and URL:
+
+1. The `emu_disc_auth` implementation reached by Cobra syscall 864. What
+   message/command does it build and send, to which service/port, with which
+   sub-operation (we believe 0x5004 with sub-op 0x29)? Paste the function body
+   and the struct it fills (every field offset and value).
+
+2. `is_psx()` and any PS2/PSX disc-recognition routine: the exact LV1 reads /
+   ATAPI commands it issues (CDBs), what it reads from the disc, and how it
+   decides a disc is a genuine PS2 disc (the 0xFF60 / 0xFF61 media-type path).
+
+3. The GET CONFIGURATION (SCSI 0x46) "region zeroing" step: the exact CDB, the
+   bytes it reads back, and what it modifies, and why (region bypass).
+
+4. The full ordered sequence Cobra runs from disc-insert to a PS2 disc being
+   readable in GameOS: every syscall / LV1 call / drive command, in order, with
+   the source for each. Include spin-up (START STOP 0x1b), SET CD SPEED (0xBB),
+   READ TOC, READ DVD STRUCTURE (0xAD), and where the auth (0x4b / 0x5004-0x29)
+   fits.
+
+5. Which of those steps run as GameOS LV2 syscalls (unavailable once the PS2
+   emulator LPAR takes over) versus plain LV1 hvcalls or sysmgr VUART messages
+   (which ARE reachable from the emulator LPAR). For each step, mark
+   LV2-only or LV1/sysmgr-reachable, with the evidence.
+
+6. Any code or forum discussion of the PS2 disc staying authenticated across
+   the GameOS -> PS2-emulator teardown, or of the drive being re-initialised
+   when the emulator LPAR starts. State clearly if none is found.
+
+Write to reference/AGY_COBRA_SOURCE_FINDINGS.md: each item, the exact code
+quoted, file path + GitHub URL, and a confidence note. Modify no other file.

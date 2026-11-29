@@ -1,0 +1,51 @@
+Web research task. Owner-run hobby project on their own PS3 slim (CECH-25xx,
+non-backward-compatible, CFW Evilnat 4.93 + Cobra, webMAN MOD 1.47.48) and their
+own PS2 game disc. Goal: boot a physical PS2 disc through the PS3's PS2 software
+emulator (ps2_netemu.self) straight from the Blu-ray drive, no copy to the HDD.
+
+Search the web thoroughly -- forums, Reddit, wikis, GitHub issues/threads.
+Prioritize: psx-place.com, gbatemp.net, reddit (r/ps3homebrew, r/ps3hacks,
+r/ps2, r/emulation), psdevwiki.com / playstationdev.wiki, github.com/aldostools
+(webMAN-MOD) issues and wiki, github Cobra/Mamba/PS3HEN threads, obscure blog
+posts. Quote exact thread titles and URLs for every claim.
+
+Confirmed on the owner's box already (do not re-ask): with Cobra, the physical
+PS2 disc mounts at /dev_bdvd and the whole ISO9660 filesystem is readable over
+FTP (SYSTEM.CNF, SLES_544.66 boot ELF, the .PCK game data). So Cobra clears the
+PS2 disc recognition at the GameOS level on this non-BC slim. The gap is getting
+those sectors to ps2_netemu during PS2 mode, when GameOS/LV2 is torn down.
+
+ANSWER THESE, each with sources:
+
+1. How does webMAN MOD / Cobra launch a PS2 game ISO on a NON-BC PS3 slim? What
+   is the exact mechanism that feeds disc sectors to ps2_netemu.self -- a Cobra
+   "container" / VSH mount, a redirected device, a syscall table hook? Name the
+   syscalls (syscall 8xx Cobra range) and the flags involved.
+
+2. Can ps2_netemu read directly from the physical disc (/dev_bdvd) rather than
+   from an HDD or network ISO? Has anyone booted a PHYSICAL PS2 disc on a non-BC
+   PS3 through netemu or Cobra (not softemu)? Any success, partial result, or
+   stated impossibility -- with the thread.
+
+3. How does Cobra make a PS2 disc readable (mount /dev_bdvd) on a non-BC PS3 --
+   what recognition/auth step does it perform, and where (LV2 syscall, a drive
+   command, a secure-module call)? Does that mount persist into PS2 emulator
+   mode or only in GameOS?
+
+4. Is there any known way to point ps2_netemu at /dev_bdvd (the Cobra-mounted
+   physical disc) as its sector source instead of an HDD ISO -- a webMAN option,
+   a Cobra container built from dev_bdvd, a config, a plugin?
+
+5. softemu (ps2_softemu.self) plays physical PS2 discs on slims. How, exactly,
+   per the community -- what does softemu do that netemu does not? Is there any
+   project or discussion about giving netemu the same physical-disc path?
+
+6. Known facts about PS3 PS2-disc mode teardown: when a PS2 title launches, what
+   exactly is torn down (LV2, GameOS, Cobra payload), and what stays reachable
+   to the PS2 emulator partition (HDD, network, the optical drive)? Cite the
+   psdevwiki / forum sources.
+
+Write the findings to reference/AGY_COBRA_FEED_FINDINGS.md as plain notes:
+each answer, the sources (thread title + URL), and a confidence note
+(confirmed by multiple sources / single claim / speculation). Do not modify any
+other file.
