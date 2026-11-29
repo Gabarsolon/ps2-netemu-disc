@@ -1,4 +1,10 @@
-# Firmware probe 7z: bounded VUART requests after optical close
+# Firmware probe 7z v2: optical prerequisite diagnostics
+
+**PROVEN (console):** v2 returned in 73 seconds. Device-event connection
+succeeded, but guest IRQ 9 connection returned raw `0x1fffffff9` (low word
+`-7`, duplicate entry). DMA/read/auth were skipped. Stock netemu and A+B RAM
+values were verified restored. See
+[the v2 result](../../docs/PROBE_7Z_V2_CONSOLE_RESULT.md).
 
 **PROVEN (console):** 7z returned cleanly in 78 seconds with a fresh snapshot,
 but an optical prerequisite declined: no DMA-ready flag, no read, no requests.
@@ -63,7 +69,7 @@ write is the extension written at file offset 512.
 
 The extension is 64 big-endian u64 words:
 
-- Words 0..3: magic/version `0x4f574e375a000001`, request count 3 (or 0 when
+- Words 0..3: magic/version `0x4f574e375a000002`, request count 3 (or 0 when
   the optical prerequisites failed), matching
   startup boot TB, and `(u32)open_status << 32 | path_flags`.
 - Path flags: bit 0 DMA mapped, bit 1 first word changed from INQUIRY,
@@ -74,6 +80,16 @@ The extension is 64 big-endian u64 words:
 - Result: kind in bits 56..63, flags byte in bits 16..23, status u16 in 0..15.
   Kinds: 1 write error, 2 short write, 3 read error, 4 short reply, 5 wrong reply,
   6 complete reply, 7 oversized read count.
+- Words 48..55: `PREQ0001`, call mask, event port, IRQ-event result, IRQ-plug
+  result, DMA address, mapping result, close result. Mask bits 0..5 identify
+  which calls ran, in that order. Uncalled results are displayed as null;
+  zero is retained as a real returned value. The record occupies owned
+  `alloc+[0xd80,0xdc0)`, clear of the three request records and integrity data.
+
+The event-port and DMA wrappers currently retain only the output value, so
+their raw hypercall status remains unavailable. IRQ, mapping and close results
+are full status values. This addition identifies the failed prerequisite
+without removing its guard or issuing any extra device call.
 
 Status is read at reply `+0x22`, flags at `+0x38` only when present. Complete
 `0x38`-byte `0x5004` replies are accepted. The decoder displays absent flags as
@@ -94,7 +110,7 @@ verifies optical-close-before-VUART order, CPU stores, DMA destination bounds, a
 key-region CPU loads, snapshot/error behavior and native ABI preservation.
 Hypervisor, device, scheduler and UFS behavior remain modeled.
 
-The preceding private console runner is `local_only/run_7y.py`. It uses the proven
+The private console runner is `local_only/run_7z_v2.py`. It uses the proven
 installer, backups on both machines, HTTP/wattage liveness, and a stock restore
 attempt in `finally`. The observed hang required subsequent recovery and
 restoration; `finally` cannot restore flash while webMAN is unreachable.

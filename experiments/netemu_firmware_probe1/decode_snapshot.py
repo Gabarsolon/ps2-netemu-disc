@@ -49,7 +49,7 @@ def decode(data):
         need(attempts==(0 if status in (2,3) else 1),'Declined attempt count')
     probe7y=probe7z=None
     extension=int.from_bytes(data[512:520],'big') if len(data)>=1024 else 0
-    if extension in (0x4f574e3759000001,0x4f574e375a000001):
+    if extension in (0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002):
         version='7y' if extension==0x4f574e3759000001 else '7z'
         expected=([(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
                   if version=='7y' else [(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)] if int.from_bytes(data[520:528],'big')==3 else [])
@@ -79,6 +79,18 @@ def decode(data):
             dma_mapped=bool(x[3]&1),first_word_changed=bool(x[3]&2),pvd_signature=bool(x[3]&4),
             read_status=hex(q[63]),read_first8=hex(q[62]),
             content_proven=bool(x[3]&4) and q[63]==0 and q[62]>>8==0x01434430303101)
+        if extension==0x4f574e375a000002:
+            need(x[48]==0x5052455130303031 and x[49] in (0,39,47,63),'7z prerequisite schema')
+            mask=x[49]
+            need(bool(x[3]&1)==bool(mask==63 and x[54]==0),'7z prerequisite mapping mismatch')
+            def rc(word):return struct.unpack('>q',struct.pack('>Q',word))[0]
+            probe['prerequisites']=dict(call_mask=hex(mask),
+                event_port=hex(x[50]) if mask&1 else None,
+                irq_event_status=rc(x[51]) if mask&2 else None,
+                irq_plug_status=rc(x[52]) if mask&4 else None,
+                dma_address=hex(x[53]) if mask&8 else None,
+                map_status=rc(x[54]) if mask&16 else None,
+                close_status=rc(x[55]) if mask&32 else None)
         if version=='7y':probe7y=probe
         else:probe7z=probe
     return dict(format='OWNSEC1',version=1,status=STATUSES[status],timebase=hex(q[3]),

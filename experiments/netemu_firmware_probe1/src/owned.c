@@ -162,8 +162,17 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a000001ULL; /* OWN7Z v1 */
+    l[0xc00/8]=0x4f574e375a000002ULL; /* OWN7Z v2 */
     l[0xc08/8]=(path&1)?3:0; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
+}
+
+/* Fixed 64-byte prerequisite record in alloc+[d80,dc0). No new device calls. */
+static __attribute__((noinline)) void probe_prerequisites(
+        u64 a,u64 called,u64 port,u64 cret,u64 pret,u64 dma,u64 mret,u64 closed) {
+    volatile u64 *s=(volatile u64 *)a;
+    s[0]=0x5052455130303031ULL; /* PREQ0001 */
+    s[1]=called; s[2]=port; s[3]=cret; s[4]=pret;
+    s[5]=dma; s[6]=mret; s[7]=closed; fence();
 }
 
 u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
@@ -213,20 +222,24 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
             u64 bus=of?native_repo_busid(o1):0;
             u64 dev=of?native_repo_devid(o1,o2):0;
             u64 data8=0, read_status=~0ULL, path=0;
+            u64 called=0,port=0,cret=~0ULL,pret=~0ULL,dma=0,mret=~0ULL,closed=~0ULL;
             u64 opened=of?lv1_open_device(bus,dev,0):~0ULL;
             if (opened==0) {
-                u64 port=lv1_event_rx_port();
-                u64 cret=lv1_connect_irq_event(bus,dev,port,0);
-                u64 pret=lv1_connect_irq_plug(9,port);
+                port=lv1_event_rx_port(); called|=1;
+                cret=lv1_connect_irq_event(bus,dev,port,0); called|=2;
+                pret=lv1_connect_irq_plug(9,port); called|=4;
                 /* Map two pages around the owned buffer, but all DMA output
                  * is strictly alloc+[400,c00), clear of lease and patterns.
                  * Unlike 7x, no output is directed into unowned free pool RAM. */
                 u64 ea2=alloc+0x400, lpar2=ob_lpar+0x400;
                 u64 page_lpar=ob_lpar&~0xfffULL;
                 if (port && cret==0 && pret==0) {
-                    u64 dma=lv1_alloc_dma(bus,dev,0x2000,0xC,0);
-                    if (dma && lv1_map_dma(bus,dev,page_lpar,dma,0x2000,
-                            0xe000000000000800ULL)==0) {
+                    dma=lv1_alloc_dma(bus,dev,0x2000,0xC,0); called|=8;
+                    if (dma) {
+                        mret=lv1_map_dma(bus,dev,page_lpar,dma,0x2000,
+                            0xe000000000000800ULL); called|=16;
+                    }
+                    if (dma && mret==0) {
                         path=1;
                         u64 cb=alloc+0x100, cb_lpar=ob_lpar+0x100;
                         (void)run_atapi(dev,cb,cb_lpar,ea2,lpar2,36,1,
@@ -241,13 +254,14 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                         if ((data8>>8)==0x01434430303101ULL && read_status==0) path|=4;
                     }
                 }
-                (void)lv1_close_device(bus,dev);
+                closed=lv1_close_device(bus,dev); called|=32;
             }
             if (opened==0 && (path&1)) {
                 (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x46,alloc+0xc20);
                 (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
                 (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xce0);
             }
+            probe_prerequisites(alloc+0xd80,called,port,cret,pret,dma,mret,closed);
             probe_store(alloc,data8,read_status,boot,((u64)(u32)opened<<32)|path);
         }
     }

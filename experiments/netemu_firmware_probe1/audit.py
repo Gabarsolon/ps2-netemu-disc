@@ -51,8 +51,8 @@ def audit_ir(path):
             key=str(v)
             if key in args:
                 n=args[key]
-                if f.name in ('initialize','probe_store','build_atapi','build_vuart','vuart_record') and n==0:
-                    capacity={'initialize':8192,'probe_store':0xc20,'build_atapi':64,'build_vuart':256,'vuart_record':96}[f.name]
+                if f.name in ('initialize','probe_store','probe_prerequisites','build_atapi','build_vuart','vuart_record') and n==0:
+                    capacity={'initialize':8192,'probe_store':0xc20,'probe_prerequisites':64,'build_atapi':64,'build_vuart':256,'vuart_record':96}[f.name]
                     return ('owned',0,0,capacity)
                 assert f.name=='admit' and n in (2,3),(f.name,key)
                 return ('caller_stack_'+str(n),0,0,8)
@@ -116,7 +116,7 @@ def audit_ir(path):
                     assert str(ops[0].type) in ('i8','i32','i64'),str(i)
                     r=roots(ops[1]); dynamic=any(x.startswith('arg') for x in r)
                     if dynamic:
-                        if f.name in ('initialize','probe_store','build_atapi','build_vuart','vuart_record'):
+                        if f.name in ('initialize','probe_store','probe_prerequisites','build_atapi','build_vuart','vuart_record'):
                             assert {x for x in r if x.startswith('arg')}=={'arg0'},r
                             category='fresh_owned_A: state[0,1000), C[0,40), data[0,800)'
                         else:

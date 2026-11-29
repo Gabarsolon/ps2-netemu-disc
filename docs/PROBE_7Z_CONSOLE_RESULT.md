@@ -2,10 +2,11 @@
 
 **PROVEN (console):** the diagnostic carrier returned to XMB in 78 seconds,
 saved a fresh two-sector diagnostic, and kept its owned-block patterns intact.
-Optical open returned zero. The DMA-ready flag was clear, READ(10) retained
+The stored low 32 bits of optical open were zero; the full 64-bit return was
+not retained. The DMA-ready flag was clear, READ(10) retained
 the not-run status `0xffffffffffffffff`, and the request count was zero.
-**UNKNOWN:** which of event-port construction, IRQ connection, DMA allocation,
-or DMA mapping prevented admission. No handshake request or sector read was
+**UNKNOWN:** whether the full-width open comparison, event-port construction,
+IRQ connection, DMA allocation, or DMA mapping prevented admission. No handshake request or sector read was
 issued, so this run does not settle their behavior or explain the 7y hang.
 Physical TDU boot is **not achieved**.
 
@@ -15,7 +16,9 @@ also corrects the `0x5004` sub-operation field to wire `+0x38`; see
 successful open, nonzero event port, successful IRQ connections, nonzero DMA
 address, and successful mapping. The original snapshot does not retain the
 individual prerequisite results. The next probe must record them while keeping
-this control flow unchanged.
+this control flow unchanged. Its call mask also distinguishes failure of the
+full-width open guard (no prerequisite calls) from later declines. Do not infer
+successful entry into that block from the truncated open field alone.
 
 **PROVEN (PC):** 206 compiled-PPC cases, 637 hook/native calls, 15,651,005
 modeled instructions, all 213 compiled store sites exercised. Store bounds,
