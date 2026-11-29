@@ -341,10 +341,14 @@ int s1_read(int fd, u64 off, u8 *buf, u64 size) {
     if ((u64)buf < 0x800000ULL) return -1; /* Protection guard */
 
     if (off >= mb->disc_size) return 0;
-    if (off + size > mb->disc_size) {
-        size = mb->disc_size - off;
-    }
+    /* Subtract first: off + size can wrap for an oversized request. */
+    u64 remaining = mb->disc_size - off;
+    if (size > remaining) size = remaining;
     if (size == 0) return 0;
+
+    /* The return count is signed int; READ(10) has a 32-bit LBA. */
+    if (size > 0x7fffffffULL || size > ~0ULL - (u64)buf) return -1;
+    if ((off + size - 1) / 2048 > 0xffffffffULL) return -1;
 
     mb->read_calls++;
     mb->last_lba = (u32)(off / 2048);
@@ -389,6 +393,8 @@ int s1_read(int fd, u64 off, u8 *buf, u64 size) {
         }
     }
 
+    /* A failed first transfer is an error, not end of media. */
+    if (bytes_left == size) return -1;
     u32 total_read = (u32)(size - bytes_left);
     return (int)total_read;
 }

@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-29. PROVEN (PC): offline snapshot decoder rejects unknown extensions and populated extension sectors without magic; extended read words and declined probes no longer appear as open return values. Five regression tests passed, and eight saved snapshots preserved all other decoded results. No new console probe was run; physical sector reads and TDU boot remain unproven._
+_Last update: 2026-11-29. PROVEN (PC): direct-disc s1_read now clamps oversized requests without overflow, rejects unrepresentable counts and sector addresses plus wrapping destination ranges, and reports failed first transfers as errors. Twelve tests of the host-compiled C reader passed with synthetic sectors and buffer fences. PROVEN (console, read-only): HTTP 200 and installed stock netemu hash verified. UNKNOWN: physical sector delivery and TDU boot; this source change has not been built into a SELF or installed._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
@@ -49,6 +49,28 @@ On 2026-11-22 the 27 root netemu directories moved under `experiments/`.
 Historical commands in older notes need that prefix, for example
 `python experiments/netemu_p16/build.py`. Build and validation scripts were
 updated for the new location. No experiment contents were discarded.
+
+## Direct-disc reader checks
+
+Run `python -I experiments/netemu_disc/test_read_bounds.py` on Windows with
+LLVM installed. This compiles the existing `s1_read` and `fast_memcpy` C
+functions with a synthetic sector provider, without compiling the drive
+initialization or authentication code.
+
+**PROVEN (PC, 2026-11-29):** 12 tests pass. Oversized requests clamp to the
+remaining media without integer overflow. Counts that cannot fit the signed
+return value, wrapping destination ranges, and sector addresses beyond
+READ(10) are rejected before I/O. A failed first transfer returns an error;
+later failures preserve the partial byte count. Unaligned reads, 32-sector
+batches, EOF, and delegation to native reads are covered with buffer fences.
+The private receipt is `local_only/disc_read_validation/read_bounds.json`.
+
+**PROVEN (console, read-only check at 20:53 UTC):** webMAN returned HTTP 200
+and the installed netemu hash matched stock. The private receipt is
+`local_only/disc_read_validation/console_readonly_20261129.json`.
+**UNKNOWN:** physical sector delivery and TDU boot. This reader change has
+not been built into a SELF, validated as PPC code, or installed; earlier
+compiled-backend receipts describe earlier builds.
 
 ## Current work and console power
 

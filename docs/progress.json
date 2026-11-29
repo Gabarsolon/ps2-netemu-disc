@@ -1,6 +1,6 @@
 {
   "updated": "2026-11-29",
-  "note": "PROVEN (PC): offline snapshot decoder rejects unknown extensions and populated extension sectors without magic; extended read words and declined probes no longer appear as open return values. Five regression tests passed, and eight saved snapshots preserved all other decoded results. No new console probe was run; physical sector reads and TDU boot remain unproven.",
+  "note": "PROVEN (PC): direct-disc s1_read now clamps oversized requests without overflow, rejects unrepresentable counts and sector addresses plus wrapping destination ranges, and reports failed first transfers as errors. Twelve tests of the host-compiled C reader passed with synthetic sectors and buffer fences. PROVEN (console, read-only): HTTP 200 and installed stock netemu hash verified. UNKNOWN: physical sector delivery and TDU boot; this source change has not been built into a SELF or installed.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
