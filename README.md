@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-29. Added a standing scope/authorization section to AGENTS.md and a compact docs/BRIEF_7Z.md; rewrote the 7z Codex prompt to work from that brief instead of 10 dense reverse-engineering documents. Reason: the interactive Codex session was stopped by an OpenAI cyber-safety check while producing the probe plan (not by anything unsafe in the work). Console state re-verified safe (stock netemu bad3e45c9, A+B LV1 sites STOCK, webMAN HTTP up). Daybreak enrollment remains the durable fix. TDU boot not achieved._
+_Last update: 2026-11-29. PROVEN: fixed the live A+B RAM patch locator to recognize stock and patched signatures; seven offline tests passed and both already-patched console sites were restored and read-back verified STOCK. Probe 7z rebuilt with bounded stores and exact SELF round trip; compiled-PPC validation is running. Physical TDU boot remains UNKNOWN / not achieved._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

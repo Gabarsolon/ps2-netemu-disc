@@ -88,14 +88,19 @@ def locate(start, end):
     print(f"    mapped {total} bytes in {len(runs)} run(s)", flush=True)
     found = {}
     for s in SITES:
-        hits = []
+        hits = set()
+        patched_sig = bytearray(s["sig"])
+        off = s["patch_off"]
+        patched_sig[off:off+4] = bytes.fromhex(s["patch"])
         for base, data in runs:
-            i = 0
-            while True:
-                i = data.find(s["sig"], i)
-                if i < 0:
-                    break
-                hits.append(base + i); i += 1
+            for signature in (s["sig"], bytes(patched_sig)):
+                i = 0
+                while True:
+                    i = data.find(signature, i)
+                    if i < 0:
+                        break
+                    hits.add(base + i); i += 1
+        hits = sorted(hits)
         if not hits:
             print(f"    {s['name']}: NOT FOUND"); continue
         if len(hits) != 1:
@@ -123,36 +128,32 @@ def check(found=None):
 
 def apply():
     found = locate(args.start, args.end)
-    if len(found) != len(SITES):
-        print("[-] not all sites located; refusing to patch"); return 1
+    return change(found, "patch")
+
+
+def change(found, target):
+    # Validate every site before the first mutation. Missing/ambiguous sites
+    # or an unfamiliar word must never produce a successful restore receipt.
+    if len(found) != len(SITES) or not check(found)[0]:
+        print("[-] not all sites located and recognized; refusing writes"); return 1
     for s in SITES:
         _, pa = found[s["name"]]
         live = peek_word(pa)
-        if live == s["patch"]:
-            print(f"    {s['name']} @ {pa:#x} already PATCHED"); continue
-        if live != s["stock"]:
-            print(f"[-] {s['name']} @ {pa:#x} live={live} != stock {s['stock']}; refusing"); return 1
-        print(f"    poking {pa:#x} {s['stock']} -> {s['patch']}", flush=True)
-        poke_word(pa, s["patch"])
+        if live == s[target]:
+            print(f"    {s['name']} @ {pa:#x} already {target.upper()}"); continue
+        if live not in (s["stock"], s["patch"]):
+            print(f"[-] {s['name']} @ {pa:#x} changed unexpectedly; refusing"); return 1
+        print(f"    poking {pa:#x} {live} -> {s[target]}", flush=True)
+        poke_word(pa, s[target])
         nv = peek_word(pa)
-        if nv != s["patch"]:
+        if nv != s[target]:
             print(f"[-] verify FAIL @ {pa:#x}: got {nv}"); return 1
         print(f"    [+] verified {s['name']} = {nv}")
-    print("[+] A+B applied."); return 0
+    print(f"[+] A+B verified {target.upper()}."); return 0
 
 def restore():
     found = locate(args.start, args.end)
-    for s in SITES:
-        if s["name"] not in found:
-            continue
-        _, pa = found[s["name"]]
-        live = peek_word(pa)
-        if live == s["stock"]:
-            print(f"    {s['name']} @ {pa:#x} already STOCK"); continue
-        poke_word(pa, s["stock"])
-        nv = peek_word(pa)
-        print(f"    {s['name']} @ {pa:#x} -> {nv} ({'OK' if nv==s['stock'] else 'FAIL'})")
-    print("[+] restore done."); return 0
+    return change(found, "stock")
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
