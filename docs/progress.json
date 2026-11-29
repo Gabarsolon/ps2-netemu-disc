@@ -1,6 +1,6 @@
 {
   "updated": "2026-11-29",
-  "note": "PROVEN: fixed the live A+B RAM patch locator to recognize stock and patched signatures; seven offline tests passed and both already-patched console sites were restored and read-back verified STOCK. Probe 7z rebuilt with bounded stores and exact SELF round trip; compiled-PPC validation is running. Physical TDU boot remains UNKNOWN / not achieved.",
+  "note": "PROVEN (console): corrected 7z returned to XMB in 78 s with a fresh intact snapshot; optical open succeeded but a DMA prerequisite declined, so READ(10) and all auth requests were skipped. Stock netemu read-back hash and A+B RAM values verified STOCK. PROVEN (PC): 206 cases, all 213 store sites, exact SELF round trip. Next: record individual optical prerequisite returns. TDU boot not achieved.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

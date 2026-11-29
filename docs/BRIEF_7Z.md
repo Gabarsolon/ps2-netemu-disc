@@ -7,8 +7,8 @@ stays open, and then only that one should be opened (and not quoted at length).
 ## 1. What we want
 
 The PS3 slim's PS2 emulator (`ps2_netemu.self`) runs as a guest system on the
-console's LV1 hypervisor. On this console it cannot open the physical Blu-ray
-drive, so a PS2 disc on the drive never boots. The goal is a firmware-route
+console's LV1 hypervisor. The modified probe opens the physical Blu-ray drive
+and reads metadata, but has not obtained a PS2 sector. The goal is a firmware-route
 change so the emulator's guest partition can reach the drive and boot the
 owner's own disc (SLES_544.66 "TDU").
 
@@ -90,6 +90,12 @@ sends:
 **The key region (+0x40..+0x6f) must never be read or copied.** Only reply
 bytes `0x00..0x3f` may be captured. Success = status 0 and flags != 0.
 
+**PROVEN (static correction, 2026-11-29):** the request table above describes
+the structured `0x5005` payload. For `0x5004`, the sub-operation is instead a
+big-endian u64 at request `+0x38`, with `+0x40` zero. The inherited 7y/early 7z
+code placed it at `+0x40`, so the service consumed zero. This is corrected in
+the current source and model; see [PROBE_7Z_WIRE_FORMAT.md](PROBE_7Z_WIRE_FORMAT.md).
+
 ## 6. What probe 7y did and what it showed
 
 7y (`src/owned.c`, committed) sends the VUART requests **before** the optical
@@ -133,8 +139,11 @@ audited owned 8192-byte block, the snapshot pipeline is unchanged.
 1. `python -I experiments/netemu_firmware_probe1/build.py` — rebuild after
    **any** source edit (a stale build produced a false validator FAIL once).
 2. `python -I experiments/netemu_firmware_probe1/validate_pc.py --allow-jvm`
-   — must be PASS (206 cases, 217/217 store sites, ~15.8 M instructions).
-3. `python -I experiments/netemu_firmware_probe1/audit.py` — store-target audit.
+   — must be PASS with every compiled store site observed. Case/store counts
+   and instruction totals come from the receipt for the current ELF.
+3. Confirm both store-audit receipts produced by `build.py` passed. The
+   `audit.py` module has no command-line entry point; running it alone does
+   not audit a build.
 4. Install: `powershell -NoProfile -ExecutionPolicy Bypass -File
    tools/install_netemu.ps1 -File <built>.self` (it backs up to the PC and to
    the console disk, uploads, reads back and hash-compares).

@@ -1,7 +1,11 @@
-# Firmware probe 7y: VUART auth before optical open
+# Firmware probe 7z: bounded VUART requests after optical close
 
-**PROVEN (PC):** build, bounded stores, SELF round trip, and 206 compiled-PPC
-cases passed. **PROVEN (console, 2026-11-29):** the combined test did not return
+**PROVEN (console):** 7z returned cleanly in 78 seconds with a fresh snapshot,
+but an optical prerequisite declined: no DMA-ready flag, no read, no requests.
+Stock netemu and A+B RAM values were restored and verified. See
+[the 7z result](../../docs/PROBE_7Z_CONSOLE_RESULT.md). Its source follows the
+7z brief: port 10 only, one read per request, after the optical device closes.
+**PROVEN (console, 2026-11-29):** the preceding combined 7y test did not return
 within 245 seconds and produced no snapshot. Stock netemu was restored and
 hash-verified after recovery. See
 [the result](../../docs/PROBE_7Y_CONSOLE_RESULT.md) for evidence and limitations.
@@ -13,19 +17,25 @@ calls can still hang or power off. Always restore stock netemu through
 
 ## Sequence and owned layout
 
-After the existing allocator/epoch/context checks, before opening the drive:
+After the existing allocator/epoch/context checks, the probe enumerates/opens
+the optical device, connects its IRQ, allocates/maps DMA, issues INQUIRY and
+READ(10) LBA 16, checks the ISO9660 PVD prefix, and closes the device. Only if
+open and DMA mapping succeeded does it send these requests:
 
-1. Port 10, `0x5004(2)`.
-2. Port 10, `0x5004(0x29)`.
-3. Port 10, `0x5005`, disc type `0x13`.
-4. Port 10, `0x5005`, disc type `0x00`.
-5. Port 2, `0x5005`, disc type `0x13`.
+1. Port 10, `0x5004(0x46)`.
+2. Port 10, `0x5005`, disc type `0x13`.
+3. Port 10, `0x5005`, disc type `0x00`.
 
 Requests use softemu FACE framing, caller LAID `0x1020000401000001`, byte A zero,
-and auth retries `0x4b`. Then the probe enumerates/opens the optical device,
-connects its IRQ, allocates/maps DMA, issues INQUIRY and READ(10) LBA 16, checks
-the ISO9660 PVD prefix, and closes the device. Failed prerequisites skip
-dependent commands. Polls have iteration/time limits.
+and auth retries `0x4b`. For `0x5004`, the sub-operation is a big-endian u64 at
+wire offset `0x38`; offset `0x40` is zero. For `0x5005`, its structured payload
+starts at `0x38` and retries are a u32 at `0x40`. The service parser review in
+[the wire-format note](../../docs/PROBE_7Z_WIRE_FORMAT.md) establishes this
+distinction. There is no receive-ring drain or port-2 request.
+Each full write permits one read; a short read is recorded without retry.
+Failed prerequisites skip dependent commands. ATAPI polls have iteration limits.
+An individual hypercall can still block. READ(10) precedes these requests, so
+this probe cannot establish whether a successful handshake enables later reads.
 
 All dynamic output is in the fresh 8192-byte owned block:
 
@@ -53,15 +63,16 @@ write is the extension written at file offset 512.
 
 The extension is 64 big-endian u64 words:
 
-- Words 0..3: magic/version `0x4f574e3759000001`, request count 5, matching
+- Words 0..3: magic/version `0x4f574e375a000001`, request count 3 (or 0 when
+  the optical prerequisites failed), matching
   startup boot TB, and `(u32)open_status << 32 | path_flags`.
 - Path flags: bit 0 DMA mapped, bit 1 first word changed from INQUIRY,
   bit 2 PVD prefix matched with successful READ(10).
-- Five 12-word records follow in request order. Each contains identity
+- Three 12-word records follow in request order. Each contains identity
   `(port << 48) | (opcode << 32) | parameter`, packed write status/length,
   packed read status/total length, result, and eight safe header words.
 - Result: kind in bits 56..63, flags byte in bits 16..23, status u16 in 0..15.
-  Kinds: 1 write error, 2 short write, 3 read error, 4 timeout, 5 wrong reply,
+  Kinds: 1 write error, 2 short write, 3 read error, 4 short reply, 5 wrong reply,
   6 complete reply, 7 oversized read count.
 
 Status is read at reply `+0x22`, flags at `+0x38` only when present. Complete
@@ -79,11 +90,11 @@ python -I experiments/netemu_firmware_probe1/decode_snapshot.py local_only/firmw
 
 Generated SELFs, ELFs, audits, PC receipts and snapshots stay in gitignored
 `local_only/firmware_probe1/`. Use one pyghidra JVM, with `-Xmx3G`. The model
-verifies pre-open order, CPU stores, DMA destination bounds, absence of
+verifies optical-close-before-VUART order, CPU stores, DMA destination bounds, absence of
 key-region CPU loads, snapshot/error behavior and native ABI preservation.
 Hypervisor, device, scheduler and UFS behavior remain modeled.
 
-The private console runner is `local_only/run_7y.py`. It uses the proven
+The preceding private console runner is `local_only/run_7y.py`. It uses the proven
 installer, backups on both machines, HTTP/wattage liveness, and a stock restore
 attempt in `finally`. The observed hang required subsequent recovery and
 restoration; `finally` cannot restore flash while webMAN is unreachable.

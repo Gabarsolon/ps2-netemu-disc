@@ -264,7 +264,9 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                             else:
                                 assert self.write_rc==512 and self.status()==1 and len(self.sectors)==1
                                 assert sec==self.rd(self.native_return+0xc00,512)
-                                assert q[:3]==(0x4f574e3759000001,5,self.q(MAIL+40))
+                                expected_count=3 if q[3]&1 else 0
+                                assert q[:3]==(0x4f574e375a000001,expected_count,self.q(MAIL+40))
+                                assert len(self.vuart_requests)==expected_count
                             self.sectors.append(sec); self.ret(self.write_rc)
                         else: assert self.get('r3')==self.fd; self.ret(self.close_rc)
                         continue
@@ -292,26 +294,28 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                             hv=r11&0xffff; assert hv in (162,163,170,171,18,28,197,174,176,245,248,249,254)
                             if hv==170:
                                 assert (self.get('r3'),self.get('r4'),self.get('r5'))==(4,2,0)
-                                assert self.vuart_requests==[(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
+                                assert not self.vuart_requests
                                 self.device_opened=True
                             elif hv==171:
                                 assert (self.get('r3'),self.get('r4'))==(4,2)
+                                self.device_closed=True
                             elif hv==162:
                                 vuport=self.get('r3'); vuaddr=self.get('r4'); vun=self.get('r5')
-                                assert vuport in (2,10) and 0<vun<=0x70 and not self.device_opened
+                                assert vuport==10 and 0<vun<=0x70 and (getattr(self,'device_closed',False) or getattr(self,'lv1_open_ret',0)!=0)
                                 ob=P+(self.native_return-E)
                                 assert ob+0x200<=vuaddr<vuaddr+vun<=ob+0x270
                             elif hv==163:
                                 vuport=self.get('r3')
-                                assert vuport in (2,10) and self.get('r5')==0x70 and not self.device_opened
+                                assert vuport==10 and self.get('r5')==0x70 and (getattr(self,'device_closed',False) or getattr(self,'lv1_open_ret',0)!=0)
                                 vu=self.native_return+0x140
                                 assert self.get('r4')==P+(vu-E)
                                 assert self.q(vu)==0x0000FACE00005000 and self.q(vu+0x10) in (0x5004,0x5005)
                                 assert self.q(vu+0x30)==0x1020000401000001
-                                op=self.q(vu+0x10); param=self.q(vu+0x38)>>48&255 if op==0x5005 else self.q(vu+0x40)
-                                assert self.q(vu+0x38)==(param<<48 if op==0x5005 else 0)
-                                assert self.q(vu+0x40)==(0x4b00000000 if op==0x5005 else param)
+                                op=self.q(vu+0x10); param=self.q(vu+0x38)>>48&255 if op==0x5005 else self.q(vu+0x38)
+                                assert self.q(vu+0x38)==(param<<48 if op==0x5005 else param)
+                                assert self.q(vu+0x40)==(0x4b00000000 if op==0x5005 else 0)
                                 self.vuart_requests.append((vuport,op,param))
+                                assert self.vuart_requests==[(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)][:len(self.vuart_requests)]
                                 packet=bytearray(0x38 if op==0x5004 else 0x70)
                                 struct.pack_into('>I',packet,0,0xFACE if not getattr(self,'bad_magic',False) else 0xdead)
                                 struct.pack_into('>Q',packet,0x10,op)
@@ -492,15 +496,15 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             assert m.phase()==4 and len(m.sectors)==2
             q=struct.unpack('>64Q',m.sectors[0]); assert q[23]==0x2000 and q[26]==P+a-E
             assert q[7]==a
-            assert getattr(m,"sc1_calls",0)==22 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1
+            assert getattr(m,"sc1_calls",0)==17 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1
             assert q[42]==1 and q[47:53]==(0x30700d0,0x949cb8,3,0,0,0)
             assert q[62:]==(0,0), tuple(map(hex,q[62:]))
             records=struct.unpack('>64Q',m.sectors[1])
-            for i in range(5):
+            for i in range(3):
                 r=records[4+12*i:16+12*i]
-                assert r[2]==(0x38 if i<2 else 0x70)
-                assert r[3]==((6<<56)|0x1234 if i<2 else (6<<56)|(0xa7<<16)|0x16)
-                assert struct.pack('>8Q',*r[4:])[0x38:]==(bytes(8) if i<2 else bytes([0xa7])+bytes(7))
+                assert r[2]==(0x38 if i==0 else 0x70)
+                assert r[3]==((6<<56)|0x1234 if i==0 else (6<<56)|(0xa7<<16)|0x16)
+                assert struct.pack('>8Q',*r[4:])[0x38:]==(bytes(8) if i==0 else bytes([0xa7])+bytes(7))
             (OUT/'pc_success_snapshot.bin').write_bytes(b''.join(m.sectors))
             n=len(m.calls); m.call('shutdown'); assert m.calls[n:]==['original_shutdown']
             m.call('refresh'); assert m.reason_stores==1
@@ -516,17 +520,17 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             return struct.unpack('>64Q',m.sectors[1])
         def fragments(m):
             q=probe_case(m,fragment=7)
-            print('FRAGMENT RECORDS',[hex(q[7+12*i]) for i in range(5)],m.vuart_requests,flush=True)
+            print('FRAGMENT RECORDS',[hex(q[7+12*i]) for i in range(3)],m.vuart_requests,flush=True)
             (OUT/'pc_fragments_snapshot.bin').write_bytes(b''.join(m.sectors))
-            assert all(q[7+12*i]>>56==6 for i in range(5)),([hex(q[7+12*i]) for i in range(5)],m.vuart_requests)
-        case('vuart_fragmented_short_and_long_reply',fragments)
+            assert all(q[7+12*i]>>56==4 for i in range(3)),([hex(q[7+12*i]) for i in range(3)],m.vuart_requests)
+        case('vuart_short_single_read',fragments)
         for label,settings,kind in [
             ('timeout',{'vu_timeout':True},4),('read_error',{'vu_read_error':-6},3),
             ('write_error',{'vu_write_error':-4},1),('short_write',{'vu_write_count':0x38},2),
             ('bad_magic',{'bad_magic':True},5)]:
             def check(m,settings=settings,kind=kind):
                 q=probe_case(m,**settings)
-                assert all(q[7+12*i]>>56==kind for i in range(5))
+                assert all(q[7+12*i]>>56==kind for i in range(3))
             case('vuart_'+label,check)
         def content(m):
             q=probe_case(m,disc_content=True)

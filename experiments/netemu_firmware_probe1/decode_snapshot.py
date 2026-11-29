@@ -1,4 +1,4 @@
-"""Offline OWNSEC1 v1 decoder. Probe 7y retains safe VUART headers and the READ(10) first word."""
+"""Offline OWNSEC1 v1 decoder. Probes 7y/7z retain safe VUART headers and the READ(10) first word."""
 from pathlib import Path
 import argparse, hashlib, json, struct
 MASK=(1<<64)-1
@@ -47,45 +47,51 @@ def decode(data):
     else:
         need((status>4 or m[2]==0) and q[20:47]==(0,)*27,'Declined snapshot contains lease data')
         need(attempts==(0 if status in (2,3) else 1),'Declined attempt count')
-    probe7y=None
-    if len(data)>=1024 and int.from_bytes(data[512:520],'big')==0x4f574e3759000001:
+    probe7y=probe7z=None
+    extension=int.from_bytes(data[512:520],'big') if len(data)>=1024 else 0
+    if extension in (0x4f574e3759000001,0x4f574e375a000001):
+        version='7y' if extension==0x4f574e3759000001 else '7z'
+        expected=([(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
+                  if version=='7y' else [(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)] if int.from_bytes(data[520:528],'big')==3 else [])
         x=struct.unpack('>64Q',data[512:1024])
-        need(status==1 and x[1]==5 and x[2]==m[5],'7y extension count/boot mismatch')
-        need(x[3]&0xfffffff8==0,'7y reserved flags')
+        need(status==1 and x[1]==len(expected) and x[2]==m[5],version+' extension count/boot mismatch')
+        need(x[3]&0xfffffff8==0,version+' reserved flags')
+        if version=='7z':need(bool(x[3]&1)==bool(expected),version+' request gate mismatch')
         records=[]
-        expected=[(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
-        kinds={1:'write_error',2:'short_write',3:'read_error',4:'timeout',5:'wrong_reply',6:'reply_ok',7:'oversized_read'}
+        kinds={1:'write_error',2:'short_write',3:'read_error',4:'timeout' if version=='7y' else 'short_reply',5:'wrong_reply',6:'reply_ok',7:'oversized_read'}
         for i,(port,op,param) in enumerate(expected):
             r=x[4+12*i:16+12*i]; header=struct.pack('>8Q',*r[4:])
-            need(r[0]==port<<48|op<<32|param,'7y request identity/order mismatch')
+            need(r[0]==port<<48|op<<32|param,version+' request identity/order mismatch')
             length=r[2]&0xffffffff; kind=r[3]>>56
-            need(kind in kinds and length<=(0x38 if op==0x5004 else 0x70),'7y result/length')
+            need(kind in kinds and length<=(0x38 if op==0x5004 else 0x70),version+' result/length')
             st=int.from_bytes(header[0x22:0x24],'big') if length>=0x24 else None
             reply_flags=header[0x38] if length>=0x39 else None
-            need(r[3]&0xffff==(st or 0) and r[3]>>16&255==(reply_flags or 0),'7y parsed status/flags mismatch')
+            need(r[3]&0xffff==(st or 0) and r[3]>>16&255==(reply_flags or 0),version+' parsed status/flags mismatch')
             if kind==6:
-                need(header[:4]==bytes.fromhex('0000face') and int.from_bytes(header[0x10:0x18],'big')==op,'7y reply identity')
+                need(header[:4]==bytes.fromhex('0000face') and int.from_bytes(header[0x10:0x18],'big')==op,version+' reply identity')
             records.append(dict(port=port,op=hex(op),param=hex(param),result=kinds[kind],
                 write_status=struct.unpack('>i',struct.pack('>I',r[1]>>32))[0],write_bytes=r[1]&0xffffffff,
                 read_status=struct.unpack('>i',struct.pack('>I',r[2]>>32))[0],reply_bytes=length,
                 status=None if st is None else hex(st),flags=None if reply_flags is None else hex(reply_flags),
                 header_00_3f=header.hex()))
-        probe7y=dict(auth_before_open=True,requests=records,
+        probe=dict(auth_before_open=version=='7y',requests=records,
             open_status=struct.unpack('>i',struct.pack('>I',x[3]>>32))[0],
             dma_mapped=bool(x[3]&1),first_word_changed=bool(x[3]&2),pvd_signature=bool(x[3]&4),
             read_status=hex(q[63]),read_first8=hex(q[62]),
             content_proven=bool(x[3]&4) and q[63]==0 and q[62]>>8==0x01434430303101)
+        if version=='7y':probe7y=probe
+        else:probe7z=probe
     return dict(format='OWNSEC1',version=1,status=STATUSES[status],timebase=hex(q[3]),
         original_shutdown_result=hex(q[6]),mailbox=[hex(v) for v in m],
         attempts=attempts,admission_B=count,primary_h=m[9]>>30&1,initial_handshake_nonzero_flags=flags,
         allocator_return=hex(q[7]),owned_pointer=hex(m[2]) if status==1 else None,
         requested_N=8192 if attempts else 0,
         lease=lease,pattern_pass=q[42]==1,ui_hdd_valid=True,fd=q[55],stat=[hex(v) for v in q[56:62]],
-        probe7y=probe7y,probe_open_ret=hex(q[62]) if probe7y is None else None,probe_close_ret=hex(q[63]) if probe7y is None else None,
+        probe7y=probe7y,probe7z=probe7z,probe_open_ret=hex(q[62]) if probe7y is None and probe7z is None else None,probe_close_ret=hex(q[63]) if probe7y is None and probe7z is None else None,
         probe_open_signed=struct.unpack('>q',struct.pack('>Q',q[62]))[0],
-        probe_note=('7y: see probe7y for auth and READ(10)' if probe7y else 'SURVIVED open+close; open_ret/close_ret are the live LV1 returns'
+        probe_note=('7y: see probe7y for auth and READ(10)' if probe7y else '7z: see probe7z for auth and READ(10)' if probe7z else 'SURVIVED open+close; open_ret/close_ret are the live LV1 returns'
                     if status==1 else 'probe did not run (owned block not obtained)'),
-        trailing_bytes_zero=not any(data[1024:] if probe7y else data[512:]),file_sha256=hashlib.sha256(data).hexdigest(),
+        trailing_bytes_zero=not any(data[1024:] if probe7y or probe7z else data[512:]),file_sha256=hashlib.sha256(data).hexdigest(),
         limits='Hardware access and durable UFS delivery require console evidence. Optical probes require external A+B RAM patches; restore stock SELF after each test. Only VUART header bytes 00..3f are persisted.')
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('input',type=Path);ap.add_argument('--output',type=Path);a=ap.parse_args()

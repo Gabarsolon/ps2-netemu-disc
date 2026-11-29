@@ -106,7 +106,7 @@ static __attribute__((noinline)) u64 run_atapi(
     return (hi<<32)|(res&0xffffffffULL);
 }
 
-/* PROBE 7y: bounded VUART auth BEFORE optical open. All request/reply/
+/* PROBE 7z: one bounded VUART auth read AFTER optical close. All request/reply/
  * diagnostic storage is inside the admitted 8192-byte allocation. The CPU
  * copies only reply [0,0x40); key regions [0x40,0x70) are never loaded. */
 static __attribute__((noinline)) void build_vuart(u64 a,u64 op,u64 a38,u64 a40) {
@@ -133,23 +133,18 @@ static __attribute__((noinline)) void vuart_record(
 static __attribute__((noinline)) u64 vuart_auth(
         u64 a,u64 ob_lpar,u64 port,u64 op,u64 param,u64 record) {
     u64 req=a+0x140, rep=a+0x200;
-    build_vuart(req,op,op==0x5005?(param<<48):0,
-        op==0x5005?0x0000004B00000000ULL:param);
+    /* ss_server1 8001cd54 reads the 5004 u64 at body+28 = wire+38.
+     * 5005 instead treats wire+38 as the start of its structured payload. */
+    build_vuart(req,op,op==0x5005?(param<<48):param,
+        op==0x5005?0x0000004B00000000ULL:0);
     u64 wr=lv1_write_virtual_uart(port,ob_lpar+0x140,0x70);
     u64 tot=0, last=0, kind=1;
     if ((wr>>32)==0 && (u32)wr==0x70) {
         u64 wanted=op==0x5004?0x38:0x70;
-        u64 t0=__builtin_readcyclecounter();
-        kind=4;
-        for (u32 i=0;i<200000;++i) {
-            last=lv1_read_virtual_uart(port,ob_lpar+0x200+tot,wanted-tot);
-            if ((last>>32)!=0) { kind=3; break; }
-            u64 rb=(u32)last;
-            if (rb>wanted-tot) { kind=7; break; }
-            tot+=rb;
-            if (tot==wanted) { kind=6; break; }
-            if (__builtin_readcyclecounter()-t0>=(1ULL<<27)) break;
-        }
+        last=lv1_read_virtual_uart(port,ob_lpar+0x200,wanted);
+        if ((last>>32)!=0) kind=3;
+        else if ((u32)last>wanted) kind=7;
+        else { tot=(u32)last; kind=tot==wanted?6:4; }
     } else if ((wr>>32)==0) kind=2;
     dcache_flush(rep,1);
     /* Only fully received status/flags are interpreted. No key-region reads. */
@@ -167,8 +162,8 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e3759000001ULL; /* OWN7Y v1 */
-    l[0xc08/8]=5; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
+    l[0xc00/8]=0x4f574e375a000001ULL; /* OWN7Z v1 */
+    l[0xc08/8]=(path&1)?3:0; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 
 u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
@@ -213,15 +208,6 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
          * prerequisite skips device commands and preserves the stock return. */
         if (status==OWNED && alloc) {
             u64 ob_lpar=p+(alloc-e);
-            for (u32 i=0;i<8;++i) {
-                u64 dr=lv1_read_virtual_uart(10,ob_lpar+0x200,0x70);
-                if ((dr>>32)!=0 || (u32)dr==0) break;
-            }
-            (void)vuart_auth(alloc,ob_lpar,10,0x5004,2,alloc+0xc20);
-            (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x29,alloc+0xc80);
-            (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xce0);
-            (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xd40);
-            (void)vuart_auth(alloc,ob_lpar,2,0x5005,0x13,alloc+0xda0);
             u64 o1=0,o2=0;
             u64 of=(u64)(native_repo_enum(5,5,0,&o1,&o2)&0xff);
             u64 bus=of?native_repo_busid(o1):0;
@@ -256,6 +242,11 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                     }
                 }
                 (void)lv1_close_device(bus,dev);
+            }
+            if (opened==0 && (path&1)) {
+                (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x46,alloc+0xc20);
+                (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
+                (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xce0);
             }
             probe_store(alloc,data8,read_status,boot,((u64)(u32)opened<<32)|path);
         }

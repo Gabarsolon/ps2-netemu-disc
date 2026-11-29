@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-29. PROVEN: fixed the live A+B RAM patch locator to recognize stock and patched signatures; seven offline tests passed and both already-patched console sites were restored and read-back verified STOCK. Probe 7z rebuilt with bounded stores and exact SELF round trip; compiled-PPC validation is running. Physical TDU boot remains UNKNOWN / not achieved._
+_Last update: 2026-11-29. PROVEN (console): corrected 7z returned to XMB in 78 s with a fresh intact snapshot; optical open succeeded but a DMA prerequisite declined, so READ(10) and all auth requests were skipped. Stock netemu read-back hash and A+B RAM values verified STOCK. PROVEN (PC): 206 cases, all 213 store sites, exact SELF round trip. Next: record individual optical prerequisite returns. TDU boot not achieved._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
