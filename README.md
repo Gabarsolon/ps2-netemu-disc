@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-29. 7y PROVEN PC: 206 PPC cases and 217/217 store sites passed; auth-before-open and safe short-reply telemetry implemented. PROVEN console: no XMB return in 245 s, snapshot stayed zero; stock netemu and A+B verified restored. UNKNOWN: failing operation, auth result and sector content. TDU boot not achieved; see docs/PROBE_7Y_CONSOLE_RESULT.md._
+_Last update: 2026-11-29. 7z handoff ready: self-contained prompt at reference/codex_prompt_probe7z.txt; console re-verified safe (stock netemu bad3e45c9, A+B LV1 sites STOCK, webMAN HTTP up); Codex interactive TUI runs with -m gpt-6-sol but this account cannot set the per-turn Daybreak program (flag is exec-only, account not provisioned). TDU boot not achieved._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

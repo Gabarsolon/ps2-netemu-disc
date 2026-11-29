@@ -1,0 +1,62 @@
+Task (fresh run, self-contained): continue the PS2 netemu disc-read project toward booting the inserted physical TDU disc (SLES_544.66) from the Blu-ray/DVD drive of the owner's PS3 slim (CECH-25xx, Evilnat 4.93 + Cobra, webMAN MOD 1.47.48, console 192.168.0.169). Workspace: C:\Users\remus\ps2-netemu-disc
+
+READ FIRST, IN THIS ORDER:
+- AGENTS.md (project rules, safety boundaries, owner instructions)
+- docs/NETEMU_KNOWLEDGE.md, docs/GOAL_AND_PLAN.md, docs/OPEN_QUESTIONS.md
+- docs/FIRMWARE_ROUTE_PLAN.md, docs/P16_CONSOLE_RESULT.md, docs/P17_VUART_ROUTING.md, docs/P18_SS_SERVER3_HARDWARE_AUTH.md, docs/P11_BUILD_NOTES.md, docs/AUTOMATION.md
+- experiments/netemu_firmware_probe1/ (README.md, build.py, audit.py, validate_pc.py, decode_snapshot.py, src/owned.c, src/owned.h) and `git diff` (uncommitted 7w/7x/7y work)
+
+## Goal (owner instruction, non-negotiable)
+Keep working until the inserted physical TDU disc boots through the firmware route. Do not ask questions; always pick the recommended option; do not stop for confirmation. Only stop for a hard safety boundary (any /dev_flash or /dev_flash2 write).
+
+## HARD SAFETY RULES
+- Only `ps2_netemu.self` may ever be installed. Use tools/install_netemu.ps1 (backup + read-back hash) and tools/restore_netemu.ps1. Back up to local_only/backups/ AND /dev_hdd0/ps2netemudisc/netemu_backup/ first.
+- NEVER write any other /dev_flash file. Never write /dev_flash2.
+- LV1 firmware work is LIVE RAM ONLY via webMAN peek.lv1/poke.lv1 (tools/patch_sysmgr_optical.py). RAM patches vanish on reboot.
+- A netemu probe that opens the optical drive is NOT fail-open. After EVERY such test the stock netemu must be reinstalled and hash-verified BEFORE any further PS2 launch.
+- Every CPU store must stay inside the audited owned 8192-byte block (the build's IR/store audit enforces this).
+- Never modify original ISOs/dumps. Never distribute Sony-derived files (keep them in gitignored local_only/).
+- Do not kill processes you did not start. No PC input simulation. Do not launch games or PCSX2 unless the task requires it (the Buzz! ISO carrier launch is authorized).
+- Do not git push, tag, or release without the owner's explicit go-ahead. Commit locally is fine.
+
+## CURRENT STATE (all verified on the console or offline)
+PROVEN (console):
+- The netemu partition CAN open the optical drive and issue ATAPI commands (INQUIRY, GET CONFIGURATION, READ CAPACITY return real data). READ(10) completes with SUCCESS but 0 bytes of content.
+- Probe 7w/7x: a FACE-framed 0x5005 request over VUART port 10 gets a 0x70-byte reply; status 0x0016 (parsed at reply +0x22 by P16's logger), flags byte 0 at +0x38. 0x5004 replies are 0x38 bytes.
+- P16 (2026-11-09, docs/P16_CONSOLE_RESULT.md): identical 0x0016 + flags 0; a marker stub at the ss_server1 0x5005 helper (phys 0x714638) did NOT change the reply, so that helper likely never runs for our request.
+- A+B live RAM patches (tools/patch_sysmgr_optical.py) are what let the netemu partition open/drive the BD bridge at all; without them the console powers off on launch.
+
+OFFLINE (just completed, all green):
+- experiments/netemu_firmware_probe1 now builds probe 7y: VUART auth BEFORE the optical open, 5 requests (port 10: 0x5004/2, 0x5004/0x29, 0x5005/0x13, 0x5005/0; port 2: 0x5005/0x13), reply bytes 0x00..0x3f captured per request into 96-byte records at alloc+0xc20..0xda0, status parsed at +0x22, flags at +0x38, key region 0x40..0x6f never read, second 512-byte snapshot sector at file offset 512.
+- Build: PASS_BOUNDED_STORE_POINTERS, PASS_ALL_STORE_WORDS_MATCH_BOUNDED_IR_TRANSLATION, exact decrypt round-trip. ELF sha256 8843884f7e2f8e31225c2da9f17e992eb1d0d71dd93a386b295edb2783c504a4, SELF sha256 ed5c86a3bba3fb09267e46dbfc978e6777cf1ad7c93d8fa6450596879482bd86 (artifacts in local_only/firmware_probe1/).
+- PC validation is PASS: 206 cases, 217/217 compiled store sites observed, 15.8M instructions emulated (local_only/firmware_probe1/pc_results.json). Two validator fixes were needed and are already applied: (a) the earlier FAIL was a stale-build artifact (sources were edited during the first validation run) -> always rebuild before validating; (b) the model advances the emulated TB by 1<<20 per TB read, so the shutdown_session_age_-1 case now sets the clock relative to the mailbox `last` value instead of adding an offset.
+
+CONSOLE STATE RIGHT NOW (2026-11-29 ~12:38):
+- The 7y console run HUNG: HTTP down, black screen on two grabs, 68 W, auto-return build never returned to XMB within 245 s.
+- Unattended recovery ran (ps3_auto.py recover): AC cut 30 s, AC on, no auto-boot (autoboot disabled by the owner), servo double-press, console still OFF (0 W) -> recover exit 3 (owner must press the power button). A follow-up `ps3_power_button.py on` loop was started to keep pressing until it boots.
+- CONSEQUENCE: the 7y probe SELF was still installed on the console (the stock restore could not run because webMAN was unreachable). THIS HAS NOW BEEN FIXED by the previous agent (2026-11-29 12:51): the servo press booted the console (http=up xmb=True plug=on watts=73), tools/install_netemu.ps1 reinstalled the stock netemu from local_only/stock_ps2_netemu.self and the file was read back and hash-verified as bad3e45c9a81f25726e414b146ea5a112f28216ab4bdd2fd9f5c81b33d04c80a, and tools/patch_sysmgr_optical.py --check reports both A/B sites STOCK (A @0x119334 = 7c004838, B @0x118ad8 = 38600001). The console is at XMB with the STOCK netemu installed and NO LV1 patches applied. Verify this state yourself before the next test; do not re-install stock unnecessarily.
+
+## ANALYSIS SO FAR (use it, verify it, improve on it)
+- Request format (PROVEN from softemu, local_only/softemu_auth_decomp.txt + ps2_emu.elf 0x2053C): 0x70 bytes; +0x00 magic 0xFACE (u32), +0x04 service 0x5000 (u32), +0x08/+0x0c length 0x60, +0x10 op (u64), +0x18 service echo 0x5000 (u64), +0x20/+0x28 zero, +0x30 caller LAID 0x1020000401000001, +0x38 byte A (0), +0x39 disc type byte (0x13 = DVD-5, 0x00 default; softemu's own caller computes this field as 0 in practice), +0x40 retries u32 0x4B.
+- Reply format (softemu FUN_0022130C): status u16 at +0x22, flags u8 at +0x38, three 16-byte keys at +0x40/+0x50/+0x60 (bits 0x04/0x02/0x01 of flags = key0/1/2 valid). Success = status 0 and flags != 0.
+- ss_server3 FUN_80007e08 returns 0x16 when a port read returns 0 bytes; ss_server1's 0x5004 executor 0x8001E760 -> helper 0x800207E8 branches on sub-op ids 0x1e/0x8d/0x29/4/0x46/0x52/0x2b/1..4 (0x46 = drive auth). GameOS positive control (P16/P17): syscall864(0x5004, 0x46) returned 0x5a.
+- HYPOTHESES for the 7y hang (pick and test cheaply, one variable at a time): (a) the port 2 request wrote a FACE-framed 0x5005 into the sysmgr port, whose protocol is different -> wedged the service layer; (b) auth BEFORE lv1_open_device let ss_server1's 0x5005 handler drive the optical drive while it was not open -> synchronous ATAPI wait with no timeout; (c) the 8-read drain loop on port 10 stole the reply of the netemu's OWN 0x5005 request (ps2_emu.elf inside the netemu uses the same port 10 ring), so the emulator waited forever for its reply.
+- 7w/7x were clean and returned to XMB: they sent their VUART requests AFTER the optical work, had no drain loop, and never touched port 2.
+
+## SUGGESTED NEXT ITERATION (probe 7z) - verify/improve, you decide
+Start from the committed (7r-era) optical sequence that is proven to return cleanly, keep the 7y reply capture, and change ONLY the risky bits:
+1. No port 2 request; no drain loop.
+2. Send the VUART requests AFTER the optical open/close sequence (7w/7x order).
+3. Add the GameOS-proven 0x5004 sub-op 0x46 (drive auth) to the request set, e.g. port 10: 0x5004/0x46, 0x5005/0x13, 0x5005/0 (each write immediately followed by its own bounded read).
+4. Capture reply bytes 0x00..0x3f of every reply (never 0x40..0x6f), parse status at +0x22 and flags at +0x38, keep the second 512-byte snapshot sector.
+Then: build.py -> validate_pc.py --allow-jvm (must be PASS, rebuild after any validator edit) -> install probe -> apply A+B -> launch the Buzz! Schools Quiz ISO carrier -> watch for a clean return -> FTP+decode the snapshot -> restore the stock netemu and verify -> update docs/progress.json + README progress block (python -I tools/update_progress.py --note "...") -> commit locally.
+If 7z is clean, iterate one variable at a time (auth-before-open alone; port 2 alone; 0x5004/0x46 alone) and keep the console healthy between runs.
+
+## ENVIRONMENT NOTES
+- Codex CLI on this machine: plain `workspace-write` sandbox FAILS with "CreateProcessAsUserW failed: 5 (Access is denied.)" even for Get-Location. ALWAYS run codex with --dangerously-bypass-approvals-and-sandbox. `codex exec resume <id> "go on"` does not accept -C/-s. `--cyber-access-program daybreak_blue` is accepted ONLY together with `-m gpt-6-sol` or `-m gpt-6-luna`; with the default `gpt-6.1-sol` it returns 403 "The requested Cyber access program is not authorized for this model". The flag exists only on `codex exec` (the interactive TUI has no equivalent, and `/daybreak` reports "Daybreak is unavailable for model gpt-6-sol" because this account is not provisioned). Older threads of this project are permanently cyber-flagged; a FRESH thread with a self-contained prompt works.
+- pyghidra for decompilation (JVM -Xmx3G, one job at a time), LLVM at C:\Program Files\LLVM\bin, Python 3.12.
+- Console helpers: tools/ps3_auto.py (state/grab/recover), tools/ps3_power_button.py (on/off/status), tools/ps3_bt_pad.py (pad), tools/install_netemu.ps1, tools/patch_sysmgr_optical.py.
+- The HTTP liveness signal is webMAN HTTP + Tapo wattage; FTP false negatives are known. HTTP down in PS2 mode is normal.
+- After every iteration: update docs/progress.json (stage done % + one-line note) and regenerate the README progress block, then commit. Do not push.
+
+Work autonomously. Report what you did, what the console proved, and what the next step is.

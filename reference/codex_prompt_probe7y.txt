@@ -1,0 +1,15 @@
+Task (continuation, read the docs first): continue the PS2 netemu disc-read project toward booting the inserted physical TDU disc (SLES_544.66) from the drive. Read AGENTS.md, docs/NETEMU_KNOWLEDGE.md, docs/FIRMWARE_ROUTE_PLAN.md, docs/COBRA_FEEDS_NETEMU_SCOPE.md, docs/P16_CONSOLE_RESULT.md, docs/P17_VUART_ROUTING.md, then the uncommitted probe work in experiments/netemu_firmware_probe1 (git diff).
+
+Current state (PROVEN on the console unless marked):
+- The netemu partition opens the optical drive and issues ATAPI commands; INQUIRY, GET CONFIGURATION and READ CAPACITY return real data; READ(10) completes SUCCESS with 0 bytes of content.
+- Probe 7w/7x (uncommitted) sent VUART port 10 requests to sysmgr: 0x5005 returned a 0x70-byte FACE reply with status 0x16 (flags 0); 0x5004(2) and 0x5004(0x29) returned a 0x38-byte reply that the probe discarded because it required >= 0x40 bytes.
+- softemu's ps2_disc_auth is the reference implementation (local_only/softemu_auth_decomp.txt): 0x70-byte request, magic FACE, op 0x5005, +0x30 caller LAID 0x1020000401000001, +0x38 byte A = 0, +0x39 disc type (0x13 = DVD-5), +0x40 retries 0x4b. Reply layout: status u16 at +0x22, flags u8 at +0x38, 16-byte key at +0x40.
+- P16 (2026-11-09) observed the same status 0x16; a marker stub at the ss_server1 0x5005 helper (phys 0x714638) did not change it. P17: ss_server3 routes 0x5005 to internal port 0x51; ss_server1 executor 0x8001E724 -> helper 0x80020638; the helper's INQUIRY product check 0x8001F0E4 returns 0x16 when its drive/auth object read fails.
+
+Task for this turn: implement, build, offline-validate and console-run probe 7y in experiments/netemu_firmware_probe1:
+1. Send the 0x5005 auth BEFORE lv1_open_device (auth-before-open control), with +0x39 = 0x13 and 0x00, on VUART port 10; include one control on VUART port 2 (the netemu's own sysmgr port).
+2. Parse the reply status at +0x22 (u16) and flags at +0x38; accept the 0x38-byte 0x5004 reply and store reply bytes 0x00..0x3f (never 0x40..0x6f) for both reply types.
+3. Then open the drive, READ(10) LBA 16, and check for real content.
+Keep every store inside the owned block, keep the build fail-open, keep the existing snapshot/decoder pipeline. Extend the snapshot with a second 512-byte sector at offset 512 if needed (the file is pre-created as 65536 bytes). Build with build.py, validate with validate_pc.py, install only ps2_netemu.self with tools/install_netemu.ps1 (backup + read-back hash), run with the local_only/run_7w.py-style automation, restore the stock netemu in a finally, then update docs/progress.json and the README progress block and commit.
+
+Rules: only ps2_netemu.self may be installed; back it up first; never write other /dev_flash files; audited stores only; no PC input simulation; do not distribute Sony-derived files. The owner authorized this work on their own console.

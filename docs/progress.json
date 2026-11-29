@@ -1,6 +1,6 @@
 {
   "updated": "2026-11-29",
-  "note": "7y PROVEN PC: 206 PPC cases and 217/217 store sites passed; auth-before-open and safe short-reply telemetry implemented. PROVEN console: no XMB return in 245 s, snapshot stayed zero; stock netemu and A+B verified restored. UNKNOWN: failing operation, auth result and sector content. TDU boot not achieved; see docs/PROBE_7Y_CONSOLE_RESULT.md.",
+  "note": "7z handoff ready: self-contained prompt at reference/codex_prompt_probe7z.txt; console re-verified safe (stock netemu bad3e45c9, A+B LV1 sites STOCK, webMAN HTTP up); Codex interactive TUI runs with -m gpt-6-sol but this account cannot set the per-turn Daybreak program (flag is exec-only, account not provisioned). TDU boot not achieved.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
