@@ -40,29 +40,7 @@ if ($BackupFile) {
 $want = FileHash $src
 Write-Host "Restoring: $src"
 Write-Host "  sha256 $want"
-if ($want -ne $stockHash) { Write-Warning 'This file is not the known stock netemu.' }
+if ($want -ne $stockHash) { throw 'The selected file is not the known stock netemu. Nothing was changed.' }
 
-# Keep what is on the console now, then write.
-$tmp = Join-Path $backupDir '_reading.self'
-curl.exe --fail --silent --show-error --max-time 120 -o $tmp "ftp://$Ps3Host/dev_flash/ps2emu/ps2_netemu.self"
-if ($LASTEXITCODE -ne 0) { throw "Could not read the current netemu from ftp://$Ps3Host/. Is the PS3 on, at the XMB, with webMAN MOD running? Nothing was changed." }
-$currentHash = FileHash $tmp
-$kept = Join-Path $backupDir ("ps2_netemu_{0}_{1}.self" -f $currentHash.Substring(0,8), (Get-Date -Format 'yyyyMMdd_HHmmss'))
-Move-Item -LiteralPath $tmp -Destination $kept -Force
-Write-Host "Current netemu saved to: $kept"
-if ($currentHash -eq $want) { Write-Host 'That file is already installed. Nothing to do.'; return }
-
-$verify = Join-Path $backupDir '_uploaded_check.self'
-try {
-  curl.exe --fail --silent --show-error -o NUL --max-time 20 "http://$Ps3Host/dev_blind?1"
-  if ($LASTEXITCODE -ne 0) { throw 'Could not make dev_flash writable (CFW with webMAN MOD needed). Nothing was changed.' }
-  curl.exe --fail --silent --show-error --max-time 120 -T $src "ftp://$Ps3Host/dev_blind/ps2emu/ps2_netemu.self"
-  if ($LASTEXITCODE -ne 0) { throw 'Upload failed. Run this script again before starting any PS2 game.' }
-  curl.exe --fail --silent --show-error --max-time 120 -o $verify "ftp://$Ps3Host/dev_blind/ps2emu/ps2_netemu.self"
-  if ($LASTEXITCODE -ne 0 -or (FileHash $verify) -ne $want) { throw 'Read-back check failed. Run this script again before starting any PS2 game.' }
-  Write-Host 'OK restored; file read back and verified.'
-} finally {
-  curl.exe --fail --silent --show-error -o NUL --max-time 20 "http://$Ps3Host/dev_blind?0"
-  Remove-Item -LiteralPath $verify -Force -ErrorAction SilentlyContinue
-}
-Write-Host 'Done. The stock netemu is back; no restart is needed.'
+# The installer keeps and verifies both backups, then verifies the flash read-back.
+& (Join-Path $PSScriptRoot 'install_netemu.ps1') -File $src -Ps3Host $Ps3Host -Force

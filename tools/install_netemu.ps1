@@ -53,7 +53,14 @@ if ($knownHashes -notcontains $currentHash -and -not $Force) {
 
 # 2. Also keep a copy on the console's own disk.
 curl.exe --fail --silent --show-error --max-time 120 --ftp-create-dirs -T $backup "ftp://$Ps3Host$consoleBackupDir$(Split-Path $backup -Leaf)"
-if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not copy the backup to the console disk. The copy on this computer is still there.' }
+if ($LASTEXITCODE -ne 0) { throw 'Could not copy the backup to the console disk. Nothing was installed.' }
+$backupCheck = Join-Path $backupDir '_console_backup_check.self'
+try {
+  curl.exe --fail --silent --show-error --max-time 120 -o $backupCheck "ftp://$Ps3Host$consoleBackupDir$(Split-Path $backup -Leaf)"
+  if ($LASTEXITCODE -ne 0 -or (FileHash $backupCheck) -ne $currentHash) { throw 'Console disk backup did not read back with the expected hash. Nothing was installed.' }
+} finally {
+  Remove-Item -LiteralPath $backupCheck -Force -ErrorAction SilentlyContinue
+}
 
 # 3. Overwrite, verify by reading it back, always unmount.
 $verify = Join-Path $backupDir '_uploaded_check.self'
