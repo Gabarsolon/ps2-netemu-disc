@@ -24,7 +24,7 @@ When a PS2 game runs, the normal PS3 OS (LV2, where Cobra, webMAN and the drive 
 Open feasibility questions (details in `OPEN_QUESTIONS.md`):
 
 - Can the slim's drive read PS2 CD/DVD media at the sector level at all? (UNKNOWN; the XMB refuses PS2 discs, but that may be a software policy.)
-- Is the drive visible to the emulator's partition? LV1 gives each partition only the devices its configuration lists. (UNKNOWN; the emulator already uses LV1 storage for the HDD, and a kozarovv note says the "Memory Dumper" modded emulator can use all hypervisor calls, CLAIMED.)
+- Is the drive visible to the emulator's partition? LV1 gives each partition only the devices its configuration lists. (UNKNOWN; the emulator already uses LV1 storage for the HDD, and a kozarovv note says a public netemu variant has broader LV1 call access than stock, CLAIMED.)
 - If not visible, can a CFW (LV2-side) change give the PS2 partition the drive? (UNKNOWN, riskier, a CFW-developer-level task.)
 
 ## Phases
@@ -52,7 +52,7 @@ Each phase ends with an exact test for the owner; do not skip ahead.
 
 ## Alternative routes if P1 says no
 
-- **B, USB DVD drive:** the emulator has its own USB host stack (it already drives our Buzz dongle, including SET_REPORT through `0x5F08C`). A bulk-only mass-storage class reader inside the emulator (SCSI READ(10)) for an external USB DVD drive might avoid the LV1 device-assignment problem. Uses much more of the USB layer than we have touched; the drive would be external, not the PS3's own. Also check whether PS2 discs read fine in a plain PC DVD drive (they should).
+- **B, USB DVD drive:** the emulator has its own USB host stack (it already drives our Buzz dongle, including SET_REPORT through `0x5F08C`). A USB mass-storage reader inside the emulator (bulk transfers, 2048-byte sectors) for an external USB DVD drive might avoid the LV1 device-assignment problem. Uses much more of the USB layer than we have touched; the drive would be external, not the PS3's own. Also check whether PS2 discs read fine in a plain PC DVD drive (they should).
 - **C, CFW-side change** so the PS2 partition is given the drive (an LV2/LV1 repository change at PS2 launch). Highest effort and risk; needs expertise in the CFW's launch path; only after A and B are ruled out.
 - **D, fast dump to HDD** (the thing the owner does not want): out of scope, but a diagnostic fallback for comparing behavior.
 

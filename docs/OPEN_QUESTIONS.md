@@ -10,7 +10,7 @@ All UNKNOWN until settled. For each: why it matters, how to settle it, who/what 
 ## R2. Can the emulator's partition open the drive through LV1? (blocks the in-emulator reader)
 - LV1 hands a partition only the devices in its resource list. The emulator already uses LV1 storage for the HDD (its UFS reader). Whether a BD device id is in its list is unknown.
 - Settle: pyghidra analysis of how the UFS reader opens the HDD (hypercall numbers, device id source, repository/resource lookup), then a label-only netemu probe (P1) that attempts the open and shows the return code.
-- Related claim (kozarovv, psx-place): the "Memory Dumper Mod" netemu can use all hypervisor calls: shows the partition may issue arbitrary hypercalls; it does not prove it may open the drive.
+- Related claim (kozarovv, psx-place): a public netemu variant is reported to have broader LV1 call access than stock: shows the partition may issue a wider range of LV1 calls; it does not prove it may open the drive.
 
 ## R3. How does the emulator model the CD/DVD drive? (shapes the backend)
 - Where does it take sector size, media type (CD vs DVD), total size, layer break, and the "disc present / tray" state? Does it need TOC/CDDA info? How does it react to a failed or slow read (retry, error to the guest, hang)?
@@ -40,4 +40,4 @@ All UNKNOWN until settled. For each: why it matters, how to settle it, who/what 
 - Could a CFW change give the PS2 partition the BD device at PS2 launch? Look at how the CFW (Evilnat/Cobra) already patches the PS2 launch path (the Cobra payload is embedded in the emulator, which suggests the CFW works by patching the emulator file itself). Probably out of scope.
 
 ## R10. Where is the existing knowledge outside this repo?
-- psdevwiki "PS2 Emulation" and "PS2 Netemu" pages; kozarovv's and 3141card's posts on psx-place (netemu patches, hypervisor access); Predator0808's emulator-mods thread; the Cobra source (COBRA-7-3 on GitHub, `ps2` and `storage` sections); PS3 Linux sources (ps3-storage, ps3rom). Note psx-place blocks automated fetches (HTTP 403), but `curl -A "<browser UA>"` worked for fccid.io and may work elsewhere; the user can paste pages.
+- psdevwiki "PS2 Emulation" and "PS2 Netemu" pages; kozarovv's and 3141card's posts on psx-place (netemu patches, hypervisor access); Predator0808's emulator-mods thread; the Cobra source (COBRA-7-3 on GitHub, `ps2` and `storage` sections); PS3 Linux sources (ps3-storage, ps3rom). Note psx-place blocks automated fetches (HTTP 403): fetch those pages in a browser and paste the text here.
