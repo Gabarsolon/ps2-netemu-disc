@@ -1,4 +1,4 @@
-"""Offline OWNSEC1 v1 decoder. Test bytes are patterns, never disc data."""
+"""Offline OWNSEC1 v1 decoder. Probe 7y retains safe VUART headers and the READ(10) first word."""
 from pathlib import Path
 import argparse, hashlib, json, struct
 MASK=(1<<64)-1
@@ -10,7 +10,7 @@ LEASE_FIELDS=['magic','cookie','A','N','P','E','allocation LPAR','command EA','c
               'data EA','data LPAR','boot TB','startup native result','diagnostic','saved MSR','inside MSR',
               'SPR088','handshake flags (both zero)','admission B','headroom to B4092','command checksum','data checksum']
 def decode(data):
-    if len(data) not in (512,65536):raise ValueError('Expected 512-byte sector or 65536-byte precreated file')
+    if len(data) not in (512,1024,65536):raise ValueError('Expected 512/1024-byte snapshot or 65536-byte precreated file')
     q=struct.unpack('>64Q',data[:512])
     def need(condition,message):
         if not condition:raise ValueError(message)
@@ -47,18 +47,46 @@ def decode(data):
     else:
         need((status>4 or m[2]==0) and q[20:47]==(0,)*27,'Declined snapshot contains lease data')
         need(attempts==(0 if status in (2,3) else 1),'Declined attempt count')
+    probe7y=None
+    if len(data)>=1024 and int.from_bytes(data[512:520],'big')==0x4f574e3759000001:
+        x=struct.unpack('>64Q',data[512:1024])
+        need(status==1 and x[1]==5 and x[2]==m[5],'7y extension count/boot mismatch')
+        need(x[3]&0xfffffff8==0,'7y reserved flags')
+        records=[]
+        expected=[(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
+        kinds={1:'write_error',2:'short_write',3:'read_error',4:'timeout',5:'wrong_reply',6:'reply_ok',7:'oversized_read'}
+        for i,(port,op,param) in enumerate(expected):
+            r=x[4+12*i:16+12*i]; header=struct.pack('>8Q',*r[4:])
+            need(r[0]==port<<48|op<<32|param,'7y request identity/order mismatch')
+            length=r[2]&0xffffffff; kind=r[3]>>56
+            need(kind in kinds and length<=(0x38 if op==0x5004 else 0x70),'7y result/length')
+            st=int.from_bytes(header[0x22:0x24],'big') if length>=0x24 else None
+            reply_flags=header[0x38] if length>=0x39 else None
+            need(r[3]&0xffff==(st or 0) and r[3]>>16&255==(reply_flags or 0),'7y parsed status/flags mismatch')
+            if kind==6:
+                need(header[:4]==bytes.fromhex('0000face') and int.from_bytes(header[0x10:0x18],'big')==op,'7y reply identity')
+            records.append(dict(port=port,op=hex(op),param=hex(param),result=kinds[kind],
+                write_status=struct.unpack('>i',struct.pack('>I',r[1]>>32))[0],write_bytes=r[1]&0xffffffff,
+                read_status=struct.unpack('>i',struct.pack('>I',r[2]>>32))[0],reply_bytes=length,
+                status=None if st is None else hex(st),flags=None if reply_flags is None else hex(reply_flags),
+                header_00_3f=header.hex()))
+        probe7y=dict(auth_before_open=True,requests=records,
+            open_status=struct.unpack('>i',struct.pack('>I',x[3]>>32))[0],
+            dma_mapped=bool(x[3]&1),first_word_changed=bool(x[3]&2),pvd_signature=bool(x[3]&4),
+            read_status=hex(q[63]),read_first8=hex(q[62]),
+            content_proven=bool(x[3]&4) and q[63]==0 and q[62]>>8==0x01434430303101)
     return dict(format='OWNSEC1',version=1,status=STATUSES[status],timebase=hex(q[3]),
         original_shutdown_result=hex(q[6]),mailbox=[hex(v) for v in m],
         attempts=attempts,admission_B=count,primary_h=m[9]>>30&1,initial_handshake_nonzero_flags=flags,
         allocator_return=hex(q[7]),owned_pointer=hex(m[2]) if status==1 else None,
         requested_N=8192 if attempts else 0,
         lease=lease,pattern_pass=q[42]==1,ui_hdd_valid=True,fd=q[55],stat=[hex(v) for v in q[56:62]],
-        probe_open_ret=hex(q[62]),probe_close_ret=hex(q[63]),
+        probe7y=probe7y,probe_open_ret=hex(q[62]) if probe7y is None else None,probe_close_ret=hex(q[63]) if probe7y is None else None,
         probe_open_signed=struct.unpack('>q',struct.pack('>Q',q[62]))[0],
-        probe_note=('SURVIVED open+close; open_ret/close_ret are the live LV1 returns'
+        probe_note=('7y: see probe7y for auth and READ(10)' if probe7y else 'SURVIVED open+close; open_ret/close_ret are the live LV1 returns'
                     if status==1 else 'probe did not run (owned block not obtained)'),
-        trailing_bytes_zero=not any(data[512:]),file_sha256=hashlib.sha256(data).hexdigest(),
-        limits='Firmware-route open-only probe: lv1_open_device(4,2,0)+close. No DMA, no sector read, no device command. INFERRED; requires external A+B sysmgr_ss patches.')
+        trailing_bytes_zero=not any(data[1024:] if probe7y else data[512:]),file_sha256=hashlib.sha256(data).hexdigest(),
+        limits='Hardware access and durable UFS delivery require console evidence. Optical probes require external A+B RAM patches; restore stock SELF after each test. Only VUART header bytes 00..3f are persisted.')
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('input',type=Path);ap.add_argument('--output',type=Path);a=ap.parse_args()
     result=decode(a.input.read_bytes());text=json.dumps(result,indent=2)+'\n'

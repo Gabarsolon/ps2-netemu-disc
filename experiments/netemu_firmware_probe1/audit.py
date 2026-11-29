@@ -17,7 +17,8 @@ def audit_ir(path):
             'lv1_open_device','lv1_close_device','lv1_event_rx_port','lv1_connect_irq_event',
             'native_repo_enum','native_repo_devid','native_repo_busid','lv1_alloc_dma',
             'lv1_map_dma','lv1_storage_read','lv1_get_async_status','dcache_flush',
-            'lv1_send_device_command','lv1_connect_irq_plug','lv1_check_async_status'}
+            'lv1_send_device_command','lv1_connect_irq_plug','lv1_check_async_status',
+            'lv1_write_virtual_uart','lv1_read_virtual_uart'}
     defined={f.name for f in mod.functions if not f.is_declaration}
     for f in mod.functions:
         definitions={str(i):i for b in f.blocks for i in b.instructions}
@@ -50,7 +51,9 @@ def audit_ir(path):
             key=str(v)
             if key in args:
                 n=args[key]
-                if f.name in ('initialize','probe_store','build_atapi') and n==0:return ('owned',0,0,8192)
+                if f.name in ('initialize','probe_store','build_atapi','build_vuart','vuart_record') and n==0:
+                    capacity={'initialize':8192,'probe_store':0xc20,'build_atapi':64,'build_vuart':256,'vuart_record':96}[f.name]
+                    return ('owned',0,0,capacity)
                 assert f.name=='admit' and n in (2,3),(f.name,key)
                 return ('caller_stack_'+str(n),0,0,8)
             if v.is_constant:
@@ -113,7 +116,7 @@ def audit_ir(path):
                     assert str(ops[0].type) in ('i8','i32','i64'),str(i)
                     r=roots(ops[1]); dynamic=any(x.startswith('arg') for x in r)
                     if dynamic:
-                        if f.name in ('initialize','probe_store','build_atapi'):
+                        if f.name in ('initialize','probe_store','build_atapi','build_vuart','vuart_record'):
                             assert {x for x in r if x.startswith('arg')}=={'arg0'},r
                             category='fresh_owned_A: state[0,1000), C[0,40), data[0,800)'
                         else:
@@ -134,7 +137,7 @@ def audit_ir(path):
                     bounds.append(dict(function=f.name,origin=origin,min_offset=lo,max_offset=hi,width=width,capacity=cap))
                 elif i.opcode=='call':
                     callee=ops[-1].name
-                    assert callee in native|defined or callee.startswith(('llvm.lifetime.','llvm.umin.','llvm.readcyclecounter')),str(i)
+                    assert callee in native|defined or callee.startswith(('llvm.lifetime.','llvm.umin.','llvm.abs.','llvm.readcyclecounter')),str(i)
                     calls.add(callee)
                 elif i.opcode in ('atomicrmw','cmpxchg','invoke','callbr'): raise AssertionError(str(i))
                 elif i.opcode=='fence': assert str(i).strip()=='fence seq_cst'

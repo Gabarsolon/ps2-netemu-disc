@@ -83,6 +83,10 @@ extern u64 lv1_check_async_status(u64,u64);
  * Hand-assembled stub (sync; mtctr; loop dcbf+addi; bdnz; sync; blr). dcbf is
  * unprivileged; a clean line is only invalidated. No stores, no sub-calls. */
 extern void dcache_flush(u64 addr,u64 lines);
+/* PROBE 7w: HV 162 read_virtual_uart(port, lpar, size) & HV 163 write_virtual_uart(port, lpar, size)
+ * via forwarded sc0. Packed ((u64)(u32)status<<32)|(u32)bytes_xfer in r3. */
+extern u64 lv1_write_virtual_uart(u64 port,u64 lpar,u64 size);
+extern u64 lv1_read_virtual_uart(u64 port,u64 lpar,u64 size);
 /* Probe result slots in the owned block, past the validated lease fields. */
 #define L_OPEN  L_END
 #define L_CLOSE (L_END+1)

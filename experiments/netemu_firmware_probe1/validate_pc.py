@@ -50,7 +50,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                 self.heapreads=0; self.heapwrites=0; self.nativewrites=0; self.payloadwrites=0
                 self.sites={}; self.loads={}; self.barriers=0; self.reason_stores=0
                 self.fd=2; self.size=65536; self.stat_rc=0; self.write_rc=512; self.close_rc=0
-                self.sectors=[]; self.effect=None; self.original_effect=None; self.clock_effect=None
+                self.vuart_requests=[]; self.vuart_pending=None; self.device_opened=False; self.sectors=[]; self.effect=None; self.original_effect=None; self.clock_effect=None
                 self.return_fault=None; self.native_return=None; self.native_lr=None; self.active_helper=[]
                 self.fixture(H,snapshot if snapshot is not None else bytes(META_SIZE))
                 self.fixture(MAIL,bytes(96)); self.fixture(SP-8192,bytes(8224))
@@ -81,8 +81,8 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             def owned(self,a,n): return any(lo<=a and a+n<=lo+size for lo,size in self.allocations)
             def payload_region(self,a,n):
                 for lo,size in self.allocations:
-                    c=(lo+0x107f)&~127;d=c+128;dma=(lo+0x4000)&~0xfff
-                    if any(x<=a and a+n<=x+length for x,length in [(lo,4096),(c,64),(d,2048),(dma,0x1000)]):return True
+                    c=(lo+0x107f)&~127;d=c+128
+                    if any(x<=a and a+n<=x+length for x,length in [(lo,4096),(c,64),(d,2048)]):return True
                 return False
             def stack(self,a,n): return SP-8192<=a and a+n<=SP+32
             def allowed_store(self,a,n,native):
@@ -146,7 +146,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                         # probe result slots (176/184/192) and the probe 7j ATAPI command
                         # block scratch (alloc+0x100 .. +0x138, 8 words) -- both are owned-RW
                         # stores the probe makes after acquiring the block.
-                        probe_slot=(off in (176,184,192) or 0x100<=off<=0x138) and width==8
+                        probe_slot=(off in (176,184,192) or 0x100<=off<=0x1a8 or 0x200<=off<=0x238 or 0xc00<=off<0xe00) and width==8
                         assert not native and self.native_return is not None and (probe_slot or not self.irq&0x8000)
                         self.heapwrites+=1
                     if a==REASON:
@@ -155,6 +155,9 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                     if pc in helper_path: assert (pc,a,width)==(0xb8928,H+0x20,8)
                 if load:
                     assert self.allowed_read(a,width),('read fence',hex(pc),hex(a),width,native)
+                    if self.native_return and not native:
+                        rep=self.native_return+0x200
+                        assert a+width<=rep+0x40 or a>=rep+0x70,('key-region CPU read',hex(a))
                     self.loads[pc]=self.loads.get(pc,0)+1
                     if H<=a<H+META_SIZE and not native:
                         # Any admission/bank read in startup requires the OUTER save.
@@ -250,19 +253,18 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                             assert self.get('r3')==self.fd; ptr=self.get('r4'); assert self.stack(ptr,48)
                             self.fixture(ptr,struct.pack('>6Q',11,22,33,44,55,self.size)); self.ret(self.stat_rc)
                         elif boundary=='write':
-                            assert (self.get('r3'),self.get('r4'),self.get('r6'))==(self.fd,0,512)
+                            offset=self.get('r4')
+                            assert (self.get('r3'),self.get('r6'))==(self.fd,512) and offset in (0,512)
                             ptr=self.get('r5'); assert self.stack(ptr,512)
                             sec=self.rd(ptr,512); q=struct.unpack('>64Q',sec)
-                            assert q[0:2]==(0x4f574e5345433100,0x1000000000200) and q[4:7]==(0xb46100,2,expected)
-                            # probe 7r: data8 = READ-CAP/profile/flags (0 in emulation,
-                            # no real DMA so all drive reads return 0); w1 = sense/status
-                            # (also 0 under emulation). Both run_atapi paths return 0 here.
-                            # 7u: emulated buffers are 0, so rd_dma==inq0==0 ->
-                            # leftover bit (0x100) sets; data8=0.
-                            _w0=0
-                            _w1=0x4
-                            expected_probe=(_w0,_w1) if (q[2]>>32)==1 else (0,0)
-                            assert q[8:20]==tuple(self.state()) and q[62:]==expected_probe
+                            if offset==0:
+                                assert q[0:2]==(0x4f574e5345433100,0x1000000000200) and q[4:7]==(0xb46100,2,expected)
+                                expected_probe=tuple(self.q(self.native_return+x) for x in (176,184)) if q[2]>>32==1 else (0,0)
+                                assert q[8:20]==tuple(self.state()) and q[62:]==expected_probe
+                            else:
+                                assert self.write_rc==512 and self.status()==1 and len(self.sectors)==1
+                                assert sec==self.rd(self.native_return+0xc00,512)
+                                assert q[:3]==(0x4f574e3759000001,5,self.q(MAIL+40))
                             self.sectors.append(sec); self.ret(self.write_rc)
                         else: assert self.get('r3')==self.fd; self.ret(self.close_rc)
                         continue
@@ -285,21 +287,46 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                         helper.append(pc)
                     w=int.from_bytes(self.rd(pc,4),'big'); op=w>>26
                     if op==17:
-                        if w==0x44000002 and 0x4c60<=pc<0x5000:
+                        if w==0x44000002 and 0x4c60<=pc<0x5100:
                             r11=self.get('r11'); assert (r11>>16)==0x8000,'forwarded sc0 bridge bit'
-                            hv=r11&0xffff; assert hv in (170,171,18,28,197,174,176,245,248,249,254)
+                            hv=r11&0xffff; assert hv in (162,163,170,171,18,28,197,174,176,245,248,249,254)
                             if hv==170:
                                 assert (self.get('r3'),self.get('r4'),self.get('r5'))==(4,2,0)
+                                assert self.vuart_requests==[(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
+                                self.device_opened=True
                             elif hv==171:
                                 assert (self.get('r3'),self.get('r4'))==(4,2)
+                            elif hv==162:
+                                vuport=self.get('r3'); vuaddr=self.get('r4'); vun=self.get('r5')
+                                assert vuport in (2,10) and 0<vun<=0x70 and not self.device_opened
+                                ob=P+(self.native_return-E)
+                                assert ob+0x200<=vuaddr<vuaddr+vun<=ob+0x270
+                            elif hv==163:
+                                vuport=self.get('r3')
+                                assert vuport in (2,10) and self.get('r5')==0x70 and not self.device_opened
+                                vu=self.native_return+0x140
+                                assert self.get('r4')==P+(vu-E)
+                                assert self.q(vu)==0x0000FACE00005000 and self.q(vu+0x10) in (0x5004,0x5005)
+                                assert self.q(vu+0x30)==0x1020000401000001
+                                op=self.q(vu+0x10); param=self.q(vu+0x38)>>48&255 if op==0x5005 else self.q(vu+0x40)
+                                assert self.q(vu+0x38)==(param<<48 if op==0x5005 else 0)
+                                assert self.q(vu+0x40)==(0x4b00000000 if op==0x5005 else param)
+                                self.vuart_requests.append((vuport,op,param))
+                                packet=bytearray(0x38 if op==0x5004 else 0x70)
+                                struct.pack_into('>I',packet,0,0xFACE if not getattr(self,'bad_magic',False) else 0xdead)
+                                struct.pack_into('>Q',packet,0x10,op)
+                                struct.pack_into('>H',packet,0x22,0x1234 if op==0x5004 else 0x16)
+                                if op==0x5005: packet[0x38]=0xa7; packet[0x40:]=bytes([0xdd])*0x30
+                                self.vuart_pending=(bytes(packet),0)
                             elif hv==197:
                                 assert (self.get('r3'),self.get('r4'),self.get('r6'))==(4,2,0)
                             elif hv==28:
                                 assert self.get('r3')==9 and self.get('r4')==getattr(self,'lv1_port',0x55)
                             elif hv==174:
-                                assert (self.get('r3'),self.get('r4'),self.get('r5'),self.get('r6'),self.get('r7'))==(4,2,0x1000,0xC,0)
+                                assert (self.get('r3'),self.get('r4'),self.get('r5'),self.get('r6'),self.get('r7'))==(4,2,0x2000,0xC,0)
                             elif hv==176:
-                                assert (self.get('r3'),self.get('r4'))==(4,2) and self.get('r7')==0x1000 and self.get('r8')==0xe000000000000800
+                                assert self.get('r5')==(P+self.native_return-E)&~0xfff
+                                assert (self.get('r3'),self.get('r4'))==(4,2) and self.get('r7')==0x2000 and self.get('r8')==0xe000000000000800
                             elif hv==245:
                                 assert self.get('r3')==2 and self.get('r4') in (0,1,2) and (self.get('r6'),self.get('r7'))==(1,4)
                             elif hv==248:
@@ -319,6 +346,18 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                             self.put('lr',0x1028); self.put('ctr',0xdeadc0de); self.put('xer',7)
                             if hv==18:
                                 self.put('r4',getattr(self,'lv1_port',0x55)); self.put('r3',getattr(self,'lv1_event_status',0))
+                            elif hv==162:
+                                packet=self.vuart_pending
+                                if packet is not None and not getattr(self,'vu_timeout',False):
+                                    raw,used=packet; count=min(vun,len(raw)-used,getattr(self,'fragment',0x70))
+                                    target=E+vuaddr-P
+                                    assert self.owned(target,count)
+                                    self.fixture(target,raw[used:used+count])
+                                    self.vuart_pending=None if used+count==len(raw) else (raw,used+count)
+                                else: count=0
+                                self.put('r4',count); self.put('r3',getattr(self,'vu_read_error',0))
+                            elif hv==163:
+                                self.put('r4',getattr(self,'vu_write_count',0x70)); self.put('r3',getattr(self,'vu_write_error',0))
                             elif hv==197:
                                 self.put('r3',getattr(self,'lv1_conn_ret',0))
                             elif hv==28:
@@ -348,6 +387,10 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                             assert (self.get('r3'),self.get('r4'),self.get('r6'))==(2,1,0x40)
                             assert 0<=self.get("r8")<=2048
                             assert self.q(self.native_return+0x138)==buf
+                            target=E+buf-P; length=self.get('r8')
+                            assert self.owned(target,length) and self.native_return+0x400<=target<target+length<=self.native_return+0xc00
+                            if self.q(self.native_return+0x100)>>56==0x28 and getattr(self,'disc_content',False):
+                                self.fixture(target,bytes.fromhex('0143443030310100')+bytes(2040))
                             for r in [0,*range(4,13)]: self.put('r'+str(r),0xdeadbeef00000000+r)
                             for c in range(8): self.put('cr'+str(c),c^5)
                             self.put('lr',0x1028); self.put('ctr',0xdeadc0de); self.put('xer',7)
@@ -376,7 +419,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                         self.dcbf=getattr(self,'dcbf',0)+1; self.pc(pc+4); continue
                     # Read TB's compiler-selected destination, before stepping.
                     if op==31 and (w>>1&1023) in (339,371) and ((w>>16&31)|((w>>11&31)<<5)) in (268,269):
-                        self.put('r'+str(w>>21&31),self.now); self.pc(pc+4); continue
+                        self.now+=1<<20; self.put('r'+str(w>>21&31),self.now); self.pc(pc+4); continue
                     self.access(pc,w,native)
                     assert self.em.step(self.monitor),(hex(pc),str(self.em.getLastError()))
                 else: raise AssertionError(('instruction cap',kind,hex(pc)))
@@ -446,16 +489,56 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             assert m.phase()==3 and m.reason_stores==1
         def successful(m):
             startup(m); a=m.q(MAIL+16); terminal(m); m.call('shutdown')
-            assert m.phase()==4 and len(m.sectors)==1
+            assert m.phase()==4 and len(m.sectors)==2
             q=struct.unpack('>64Q',m.sectors[0]); assert q[23]==0x2000 and q[26]==P+a-E
             assert q[7]==a
-            assert getattr(m,"sc1_calls",0)==21 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1
+            assert getattr(m,"sc1_calls",0)==22 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1
             assert q[42]==1 and q[47:53]==(0x30700d0,0x949cb8,3,0,0,0)
-            assert q[62:]==(0,0x4)
-            (OUT/'pc_success_snapshot.bin').write_bytes(m.sectors[0])
+            assert q[62:]==(0,0), tuple(map(hex,q[62:]))
+            records=struct.unpack('>64Q',m.sectors[1])
+            for i in range(5):
+                r=records[4+12*i:16+12*i]
+                assert r[2]==(0x38 if i<2 else 0x70)
+                assert r[3]==((6<<56)|0x1234 if i<2 else (6<<56)|(0xa7<<16)|0x16)
+                assert struct.pack('>8Q',*r[4:])[0x38:]==(bytes(8) if i<2 else bytes([0xa7])+bytes(7))
+            (OUT/'pc_success_snapshot.bin').write_bytes(b''.join(m.sectors))
             n=len(m.calls); m.call('shutdown'); assert m.calls[n:]==['original_shutdown']
             m.call('refresh'); assert m.reason_stores==1
         case('owned_full_normal_return_snapshot_oneshot',successful)
+        def dma_zero(m): m.dma_addr=0; startup(m,1)
+        case('probe_dma_alloc_zero',dma_zero)
+        def map_fail(m): m.map_ret=1; startup(m,1)
+        case('probe_dma_map_fail',map_fail)
+        def probe_case(m,**settings):
+            for k,v in settings.items():setattr(m,k,v)
+            startup(m); terminal(m); m.call('shutdown')
+            assert len(m.sectors)==2
+            return struct.unpack('>64Q',m.sectors[1])
+        def fragments(m):
+            q=probe_case(m,fragment=7)
+            print('FRAGMENT RECORDS',[hex(q[7+12*i]) for i in range(5)],m.vuart_requests,flush=True)
+            (OUT/'pc_fragments_snapshot.bin').write_bytes(b''.join(m.sectors))
+            assert all(q[7+12*i]>>56==6 for i in range(5)),([hex(q[7+12*i]) for i in range(5)],m.vuart_requests)
+        case('vuart_fragmented_short_and_long_reply',fragments)
+        for label,settings,kind in [
+            ('timeout',{'vu_timeout':True},4),('read_error',{'vu_read_error':-6},3),
+            ('write_error',{'vu_write_error':-4},1),('short_write',{'vu_write_count':0x38},2),
+            ('bad_magic',{'bad_magic':True},5)]:
+            def check(m,settings=settings,kind=kind):
+                q=probe_case(m,**settings)
+                assert all(q[7+12*i]>>56==kind for i in range(5))
+            case('vuart_'+label,check)
+        def content(m):
+            q=probe_case(m,disc_content=True)
+            assert q[3]==7
+            assert struct.unpack('>64Q',m.sectors[0])[62:]==(0x0143443030310100,0)
+        case('read10_real_pvd_positive_model',content)
+        for label,settings in [('open_error',{'lv1_open_ret':-6}),('irq_connect_error',{'lv1_conn_ret':-6}),
+                ('irq_plug_error',{'lv1_plug_ret':-6})]:
+            def check(m,settings=settings):
+                probe_case(m,**settings)
+                assert struct.unpack('>64Q',m.sectors[0])[63]==MASK
+            case('probe_'+label,check)
         print('PASS compiled startup + refresh + shutdown normal return control',flush=True)
         specs=[('split',[(64,True),(512,False),(3520,True)],1),
             ('exact',[(64,True),(128,False),(3904,True)],1),
@@ -627,13 +710,25 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                     if status=='declined':m.original_effect=lambda x:x.fq(H+8,0)
                     startup(m,3 if status=='declined' else 1);m.original_effect=None;terminal(m)
                     m.fd,m.size,m.stat_rc,m.write_rc,m.close_rc=fd,size,statrc,writerc,closerc
-                    n=len(m.calls);m.call('shutdown');assert m.calls[n:]==['original_shutdown']+expectedcalls
+                    wanted=expectedcalls[:]
+                    if status=='owned' and writerc==512 and 'write' in wanted:
+                        wanted.insert(wanted.index('write')+1,'write')
+                    n=len(m.calls);m.call('shutdown');assert m.calls[n:]==['original_shutdown']+wanted
                     n=len(m.calls);m.call('shutdown');assert m.calls[n:]==['original_shutdown']
                 case(status+'_file_'+name,test)
         def ordinary(m):m.call('shutdown');assert m.calls==['original_shutdown'] and not m.sectors
         case('ordinary_shutdown',ordinary)
         for age in (-1,120*(1<<26)+1):
-            def test(m,age=age):startup(m);terminal(m);m.now+=age;m.call('shutdown');assert not m.sectors
+            # The model advances the emulated TB by 1<<20 on every TB read, so
+            # an offset relative to the mailbox `last` is the only stable way
+            # to place the clock below `last` (regression) or beyond the
+            # 120*2^26 session window (stale). Margins are far larger than the
+            # handful of TB reads the shutdown path performs.
+            def test(m,age=age):
+                startup(m);terminal(m)
+                last=m.q(MAIL+56)
+                m.now=last-(1<<30) if age<0 else last+age+(1<<30)
+                m.call('shutdown');assert not m.sectors
             case('shutdown_session_age_'+str(age),test)
         print('PASS publication, pointers, timer/UI/HDD/session/oneshot and UFS error matrices',flush=True)
         inventory=json.loads((OUT/'assembly_store_audit.json').read_text())

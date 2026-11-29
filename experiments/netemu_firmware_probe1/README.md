@@ -1,60 +1,89 @@
-Firmware-route probe 1 — optical OPEN survivability test
-========================================================
+# Firmware probe 7y: VUART auth before optical open
 
-TEST BUILD, not fail-open by design. Extends netemu_owned_control with a single
-LV1 optical-drive OPEN from the netemu partition, to answer: do the external
-sysmgr_ss A+B RAM patches make `lv1_open_device(4,2,0)` SURVIVE instead of
-powering the console off (the PROVEN P1b behavior)? See docs/FIRMWARE_ROUTE_PLAN.md.
+**PROVEN (PC):** build, bounded stores, SELF round trip, and 206 compiled-PPC
+cases passed. **PROVEN (console, 2026-11-29):** the combined test did not return
+within 245 seconds and produced no snapshot. Stock netemu was restored and
+hash-verified after recovery. See
+[the result](../../docs/PROBE_7Y_CONSOLE_RESULT.md) for evidence and limitations.
 
-## What it does
-After the console-proven owned 8192-byte block is obtained in `owned_startup`
-(cold-start epoch, IRQs restored), exactly once:
-  oret = lv1_open_device(4, 2, 0);          // HV 170, bus 4 dev 2 = optical ROM
-  cret = (oret>=0) ? lv1_close_device(4,2)  // HV 171
-                   : 0xd1ed;
-  probe_store(owned, oret, cret);           // free owned-block slots L_OPEN/L_CLOSE/L_PMARK
-The controller-free auto-return + OWNSEC1 snapshot path is unchanged; the snapshot
-now also carries open_ret (sec[62]) and close_ret (sec[63]).
+This optical experiment requires the external A+B live RAM patches. Its local
+guards preserve stock behavior on failed prerequisites, but optical/service
+calls can still hang or power off. Always restore stock netemu through
+`tools/install_netemu.ps1` before another PS2 launch.
 
-NO DMA, NO sector read, NO device command. This only tests the OPEN claim.
+## Sequence and owned layout
 
-## Hypercall stubs (build.py)
-Leaf stubs, args in r3.. per the C ABI, return in r3:
-  lv1_open_device  @ 0x4c60 : li r11,170 ; sc 1 ; blr  (396000aa 44000022 4e800020)
-  lv1_close_device @ 0x4c78 : li r11,171 ; sc 1 ; blr  (396000ab 44000022 4e800020)
-Linker symbols added at those slot addresses; IR/assembly audits and the JVM
-validator extended to recognize the two stubs (validator models the HV return,
-default 0; sites 0x4c60/0x4c78).
+After the existing allocator/epoch/context checks, before opening the drive:
 
-## Build / validate (offline, no console)
-  python -B experiments/netemu_firmware_probe1/build.py
-  python -B -u experiments/netemu_firmware_probe1/validate_pc.py --allow-jvm
-Artifacts in local_only/firmware_probe1/ (gitignored). SELF:
-ps2_netemu_firmware_probe1.self.
+1. Port 10, `0x5004(2)`.
+2. Port 10, `0x5004(0x29)`.
+3. Port 10, `0x5005`, disc type `0x13`.
+4. Port 10, `0x5005`, disc type `0x00`.
+5. Port 2, `0x5005`, disc type `0x13`.
 
-## Console test (operator)
-1. Precreate /dev_hdd0/tmp/netemu_owned_snapshot.bin = 65536 zero bytes (FTP).
-2. Apply A+B:  python tools/patch_sysmgr_optical.py --apply   (verify STOCK->PATCHED)
-3. Backup+install the probe SELF via tools/install_netemu.ps1.
-4. Launch the Buzz carrier controller-free (webMAN play.ps3). Recovery armed:
-   if no XMB return within ~180 s => power-off/freeze: cut smart plug
-   (ps3_power_manager.py recover), notify owner, then iterate.
-5. On clean return: FTP + decode the snapshot
-   (decode_snapshot.py) -> read probe_open_ret / probe_close_ret.
-6. tools/patch_sysmgr_optical.py --restore ; restore stock netemu. A+B also
-   clear on reboot (RAM only).
+Requests use softemu FACE framing, caller LAID `0x1020000401000001`, byte A zero,
+and auth retries `0x4b`. Then the probe enumerates/opens the optical device,
+connects its IRQ, allocates/maps DMA, issues INQUIRY and READ(10) LBA 16, checks
+the ISO9660 PVD prefix, and closes the device. Failed prerequisites skip
+dependent commands. Polls have iteration/time limits.
 
-## Reading the result
-- SURVIVED + probe_open_ret == 0x0  : OPEN succeeded, bridge powered (B worked),
-  ability granted (A worked). Big step. Next: Component C (optical IRQ handler)
-  + D (lv1_storage_read LBA 16 into the owned buffer).
-- SURVIVED + probe_open_ret negative : open reached LV1 but was denied
-  (e.g. -4 policy, -6 no-entry) -> A/ability or device-state issue; iterate A.
-- NO snapshot / power-off           : open still fatal -> an optical IRQ fired
-  (need Component C) or B insufficient. Recover and add C.
+All dynamic output is in the fresh 8192-byte owned block:
 
-## Risk (honest)
-INFERRED throughout. Opening the live drive may still power the console off
-(IRQ panic, or B running PS2_SW's power-on in the PS2_NE context may fault).
-This build is NOT fail-open: with A+B absent it WILL power off on launch, so it
-is installed only for the single test and stock is restored immediately after.
+| Offset from allocation | Purpose |
+|---|---|
+| `0x000..0x0c7` | Existing lease and probe result slots |
+| `0x100..0x13f` | ATAPI command |
+| `0x140..0x1af` | VUART request |
+| `0x200..0x26f` | VUART receive scratch |
+| `0x400..0xbff` | Device output (2048 bytes) |
+| `0xc00..0xdff` | Second snapshot sector |
+| `0x1000` onward | Existing aligned integrity command/data patterns |
+
+Two 4096-byte pages around the device-output buffer are mapped. Every requested
+device write targets only that owned buffer. Reply bytes `0x40..0x6f` may arrive
+in receive scratch but are never loaded/copied by the CPU or persisted.
+Each safe 64-byte reply header is cleared before receiving the next reply.
+
+## Snapshot and decoder
+
+The first sector remains OWNSEC1. Words 62/63 now contain the READ(10) first
+eight bytes and full packed transport/completion status. The precreated file
+must remain exactly 65536 bytes. Only after a successful 512-byte first-sector
+write is the extension written at file offset 512.
+
+The extension is 64 big-endian u64 words:
+
+- Words 0..3: magic/version `0x4f574e3759000001`, request count 5, matching
+  startup boot TB, and `(u32)open_status << 32 | path_flags`.
+- Path flags: bit 0 DMA mapped, bit 1 first word changed from INQUIRY,
+  bit 2 PVD prefix matched with successful READ(10).
+- Five 12-word records follow in request order. Each contains identity
+  `(port << 48) | (opcode << 32) | parameter`, packed write status/length,
+  packed read status/total length, result, and eight safe header words.
+- Result: kind in bits 56..63, flags byte in bits 16..23, status u16 in 0..15.
+  Kinds: 1 write error, 2 short write, 3 read error, 4 timeout, 5 wrong reply,
+  6 complete reply, 7 oversized read count.
+
+Status is read at reply `+0x22`, flags at `+0x38` only when present. Complete
+`0x38`-byte `0x5004` replies are accepted. The decoder displays absent flags as
+null and preserves the actual length. A missing extension cannot establish
+anything about auth or reads.
+
+## Offline commands
+
+```powershell
+python -I experiments/netemu_firmware_probe1/build.py
+python -I -u experiments/netemu_firmware_probe1/validate_pc.py --allow-jvm
+python -I experiments/netemu_firmware_probe1/decode_snapshot.py local_only/firmware_probe1/pc_success_snapshot.bin
+```
+
+Generated SELFs, ELFs, audits, PC receipts and snapshots stay in gitignored
+`local_only/firmware_probe1/`. Use one pyghidra JVM, with `-Xmx3G`. The model
+verifies pre-open order, CPU stores, DMA destination bounds, absence of
+key-region CPU loads, snapshot/error behavior and native ABI preservation.
+Hypervisor, device, scheduler and UFS behavior remain modeled.
+
+The private console runner is `local_only/run_7y.py`. It uses the proven
+installer, backups on both machines, HTTP/wattage liveness, and a stock restore
+attempt in `finally`. The observed hang required subsequent recovery and
+restoration; `finally` cannot restore flash while webMAN is unreachable.

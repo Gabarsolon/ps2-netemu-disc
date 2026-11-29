@@ -106,11 +106,69 @@ static __attribute__((noinline)) u64 run_atapi(
     return (hi<<32)|(res&0xffffffffULL);
 }
 
+/* PROBE 7y: bounded VUART auth BEFORE optical open. All request/reply/
+ * diagnostic storage is inside the admitted 8192-byte allocation. The CPU
+ * copies only reply [0,0x40); key regions [0x40,0x70) are never loaded. */
+static __attribute__((noinline)) void build_vuart(u64 a,u64 op,u64 a38,u64 a40) {
+    volatile u64 *s=(volatile u64 *)a;
+    s[0]=0x0000FACE00005000ULL; s[1]=0x0000006000000060ULL;
+    s[2]=op; s[3]=0x0000000000005000ULL;
+    s[4]=0; s[5]=0; s[6]=0x1020000401000001ULL;
+    s[7]=a38; s[8]=a40;
+    s[9]=0; s[10]=0; s[11]=0; s[12]=0; s[13]=0;
+    /* req=alloc+140; reply=alloc+200, first 64 bytes cleared per request. */
+    for (u32 i=0;i<8;++i) s[24+i]=0;
+    fence();
+}
+/* arg0 is a fixed record inside alloc+[c20,e00), 96 bytes per request.
+ * Result: kind in bits 56..63, full flags byte in 16..23, status u16 in 0..15.
+ * Missing flags (a 0x38-byte response) stay zero; length disambiguates absence. */
+static __attribute__((noinline)) void vuart_record(
+        u64 a,u64 identity,u64 wr,u64 rd,u64 result,u64 reply) {
+    volatile u64 *s=(volatile u64 *)a;
+    s[0]=identity; s[1]=wr; s[2]=rd; s[3]=result;
+    for (u32 i=0;i<8;++i) s[4+i]=Q(reply+8ULL*i);
+    fence();
+}
+static __attribute__((noinline)) u64 vuart_auth(
+        u64 a,u64 ob_lpar,u64 port,u64 op,u64 param,u64 record) {
+    u64 req=a+0x140, rep=a+0x200;
+    build_vuart(req,op,op==0x5005?(param<<48):0,
+        op==0x5005?0x0000004B00000000ULL:param);
+    u64 wr=lv1_write_virtual_uart(port,ob_lpar+0x140,0x70);
+    u64 tot=0, last=0, kind=1;
+    if ((wr>>32)==0 && (u32)wr==0x70) {
+        u64 wanted=op==0x5004?0x38:0x70;
+        u64 t0=__builtin_readcyclecounter();
+        kind=4;
+        for (u32 i=0;i<200000;++i) {
+            last=lv1_read_virtual_uart(port,ob_lpar+0x200+tot,wanted-tot);
+            if ((last>>32)!=0) { kind=3; break; }
+            u64 rb=(u32)last;
+            if (rb>wanted-tot) { kind=7; break; }
+            tot+=rb;
+            if (tot==wanted) { kind=6; break; }
+            if (__builtin_readcyclecounter()-t0>=(1ULL<<27)) break;
+        }
+    } else if ((wr>>32)==0) kind=2;
+    dcache_flush(rep,1);
+    /* Only fully received status/flags are interpreted. No key-region reads. */
+    u64 st=tot>=0x24?((Q(rep+0x20)>>32)&0xffffULL):0;
+    u64 flags=tot>=0x39?Y(rep+0x38):0;
+    if (kind==6 && ((Q(rep)>>32)!=0xFACE || Q(rep+0x10)!=op)) kind=5;
+    u64 result=(kind<<56)|(flags<<16)|st;
+    vuart_record(record,(port<<48)|(op<<32)|param,wr,
+        (last&0xffffffff00000000ULL)|tot,result,rep);
+    return result;
+}
+
 /* Firmware-route probe store. Block base arrives as an arg (same bounded pattern
  * as initialize): stores land only in free owned-block slots past the lease. */
-static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret) {
+static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path) {
     volatile u64 *l=(volatile u64 *)a;
-    l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK; fence();
+    l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
+    l[0xc00/8]=0x4f574e3759000001ULL; /* OWN7Y v1 */
+    l[0xc08/8]=5; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 
 u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
@@ -151,135 +209,55 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
         }
         /* Exactly one outer restore, including every normal decline. */
         (void)irq_restore(saved);
-        /* FIRMWARE-ROUTE PROBE (test build only): with the owned block held and
-         * IRQs restored, make one LV1 open_device call via netemu's FORWARDED
-         * guest-sc bridge and record the return. No DMA, no read, no device
-         * command here. */
+        /* Optical probe is entered only after fresh ownership. Any failed
+         * prerequisite skips device commands and preserves the stock return. */
         if (status==OWNED && alloc) {
-            /* PROBE 7a: REPOSITORY ENUMERATION (safe, no hardware, no open). Probes
-             * 5/6 proved the optical opens and its interrupts route to a guest event
-             * port. Before issuing any read we must know the optical's repository
-             * dev_id and whether it is a storage node at all. Call netemu's own
-             * enumerator (fn_001e9ba0, r2=TOC via trampoline) for the OPTICAL type
-             * (bus type 5, dev type 5 -- same as ps2_emu fn_00022460) and, as a
-             * control, the FLASH type (5,14) which netemu itself enumerates. The
-             * enumerator only reads the LV1 repository (forwarded sc0 internally), so
-             * this cannot touch the drive or power off. Store, per device:
-             * (found<<32)|(u32)out1_handle. If optical found==1 -> it is a storage
-             * repository node -> probe 7b does storage_read(245) (forwarded, no A).
-             * If optical found==0 but flash found==1 -> optical is NOT a storage node
-             * -> the read needs send_device_command(248)+ATAPI CDB (direct sc1, A). */
-            /* PROBE 7d: READ ONE SECTOR from the optical. open -> alloc DMA region
-             * (174) -> map it (176) to the owned block's ZEROED scratch gap (alloc+
-             * 0x200, between the header and the integrity-checked command/data
-             * patterns, so the DMA does not corrupt them) -> storage_read(245) LBA 16
-             * (ISO9660/PS2 volume descriptor) -> poll get_async_status(249) until
-             * result&0xffffff==0 -> read the DMA'd first 8 bytes back via Q(). All
-             * forwarded sc0, no A. w0 = the sector's first 8 bytes (expect 0x0143443030
-             * 310100 = 01 "CD001" 01 on a valid PS2 disc). w1 = (map_ret<<48)|result.
-             * lpar_scratch = p+(alloc-e)+0x200 must sit in netemu's DMA window
-             * (< 0x3ffffff; the owned block does). Fail-open at each nonzero step. */
-            /* PROBE 7f: map(176) returned -17 (LV1_ILLEGAL_PARAMETER_VALUE) in 7d/7e
-             * because the DMA target was not PAGE-ALIGNED. The 8KB owned block cannot
-             * host a page-aligned buffer clear of its integrity patterns, and the
-             * allocator caps allocations (native_alloc(0x3000) returns 0). So DMA into
-             * FREE POOL RAM past the owned block: ea2 = (alloc+0x4000)&~0xfff is
-             * page-aligned, inside the 0x40000 LPAR pool, in netemu's DMA window
-             * (< 0x3ffffff), and not handed out by the allocator -- so the owned block
-             * and its snapshot machinery stay fully intact. alloc+map 0x1000 (sizes
-             * matched) -> storage_read LBA 16 -> poll -> read back via Q(ea2). w0 =
-             * sector first 8 bytes (expect 0x0143443030310100 = 01 "CD001" 01). */
-            /* PROBE 7o (CONTROL): all optical send_device_command(248) attempts returned
-             * -6 (NO_ENTRY) through 7n, with the ABI verified, patch A applied and the
-             * full IRQ setup (18/197/28). Before concluding the optical is fundamentally
-             * not a commandable storage device for the PS2_NE LPAR, test our core storage
-             * machinery against the KNOWN-GOOD device: FLASH (bus type 5, dev type 14),
-             * which netemu itself reads via storage_read (dev_id 4, proven in 7b). Same
-             * enum -> open -> alloc(174) -> map(176) -> storage_read(245) region 2 LBA 0 ->
-             * poll -> read back. flash status==0 + nonzero data8 => our machinery is good
-             * and the optical -6 is device-specific (ownership/registration). flash ALSO
-             * -6 => the problem is our owned_startup context/timing, not the optical. */
-            /* PROBE 7q: 7p busted the -6 wall (sstat=0, rc=0, async=0) but READ(10)
-             * left ea2 at 0. Separate LPAR/ea2 transfer path from READ(10) auth gate:
-             * (1) INQUIRY (0x12, 36B PIO into ea2/lpar2) -> inq8 = Q(ea2+8) ('SONY    ');
-             * (2) READ(10) (0x28, LBA 16, 2048B DMA into ea2+0x800/lpar2+0x800) -> rd8. */
+            u64 ob_lpar=p+(alloc-e);
+            for (u32 i=0;i<8;++i) {
+                u64 dr=lv1_read_virtual_uart(10,ob_lpar+0x200,0x70);
+                if ((dr>>32)!=0 || (u32)dr==0) break;
+            }
+            (void)vuart_auth(alloc,ob_lpar,10,0x5004,2,alloc+0xc20);
+            (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x29,alloc+0xc80);
+            (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xce0);
+            (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xd40);
+            (void)vuart_auth(alloc,ob_lpar,2,0x5005,0x13,alloc+0xda0);
             u64 o1=0,o2=0;
-            u64 of=(u64)(native_repo_enum(5,5,0,&o1,&o2)&0xff);    /* OPTICAL */
+            u64 of=(u64)(native_repo_enum(5,5,0,&o1,&o2)&0xff);
             u64 bus=of?native_repo_busid(o1):0;
             u64 dev=of?native_repo_devid(o1,o2):0;
-            u64 data8=0, w1=PROBE_NOCLOSE;
-            if (of && lv1_open_device(bus,dev,0)==0) {
-                u64 port=lv1_event_rx_port();                  /* 18 -> port */
-                u64 cret=lv1_connect_irq_event(bus,dev,port,0); /* 197 -> status */
-                u64 pret=lv1_connect_irq_plug(9,port);         /* 28 -> status (virq 9) */
-                (void)port; (void)cret; (void)pret;
-                u64 dma=lv1_alloc_dma(bus,dev,0x1000,0xC,0);   /* 4KB io_pagesize (0xC) */
-                if (dma) {
-                    u64 ea2=(alloc+0x4000)&~0xfffULL;        /* page-aligned free pool RAM */
-                    u64 lpar2=p+(ea2-e);
-                    u64 mret=lv1_map_dma(bus,dev,lpar2,dma,0x1000,0xe000000000000800ULL);
-                    if (mret==0) {
-                        u64 cb=alloc+0x100;
-                        u64 cb_lpar=p+(cb-e);
+            u64 data8=0, read_status=~0ULL, path=0;
+            u64 opened=of?lv1_open_device(bus,dev,0):~0ULL;
+            if (opened==0) {
+                u64 port=lv1_event_rx_port();
+                u64 cret=lv1_connect_irq_event(bus,dev,port,0);
+                u64 pret=lv1_connect_irq_plug(9,port);
+                /* Map two pages around the owned buffer, but all DMA output
+                 * is strictly alloc+[400,c00), clear of lease and patterns.
+                 * Unlike 7x, no output is directed into unowned free pool RAM. */
+                u64 ea2=alloc+0x400, lpar2=ob_lpar+0x400;
+                u64 page_lpar=ob_lpar&~0xfffULL;
+                if (port && cret==0 && pret==0) {
+                    u64 dma=lv1_alloc_dma(bus,dev,0x2000,0xC,0);
+                    if (dma && lv1_map_dma(bus,dev,page_lpar,dma,0x2000,
+                            0xe000000000000800ULL)==0) {
+                        path=1;
+                        u64 cb=alloc+0x100, cb_lpar=ob_lpar+0x100;
                         (void)run_atapi(dev,cb,cb_lpar,ea2,lpar2,36,1,
-                            0x1200000024000000ULL,0ULL,
+                            0x1200000024000000ULL,0,
                             0x0000000C00000024ULL,0x0000000100000001ULL);
-                        u64 inq0=Q(ea2);   /* 7u: INQUIRY first 8 bytes, to detect leftover */
-                        (void)run_atapi(dev,cb,cb_lpar,ea2+0x100,lpar2+0x100,32,1,
-                            0x4600000000000000ULL,0x2000000000000000ULL,
-                            0x0000000C00000020ULL,0x0000000100000001ULL);
-                        u64 prof16=Q(ea2+0x100)&0xffffULL;
-                        (void)run_atapi(dev,cb,cb_lpar,ea2+0x200,lpar2+0x200,8,1,
-                            0x2500000000000000ULL,0ULL,
-                            0x0000000C00000008ULL,0x0000000100000001ULL);
-                        u64 cap_lba=(Q(ea2+0x200)>>32)&0xffffffffULL;
-                        (void)run_atapi(dev,cb,cb_lpar,ea2+0x800,lpar2+0x800,2048,16,
-                            0x2800000000100000ULL,0x0100000000000000ULL,
-                            0x0000000C00000800ULL,0x0000000100000001ULL);
-                        u64 rd_pio=Q(ea2+0x800);
-                        /* 7v: READ DVD STRUCTURE copyright/key (0xAD fmt 0x01)
-                         * before READ(10), to read the disc protection/key info
-                         * and test whether it unlocks media content. 7 run_atapi
-                         * total -> sc1 21. */
-                        (void)run_atapi(dev,cb,cb_lpar,ea2+0x400,lpar2+0x400,8,1,
-                            0xAD00000000000001ULL,0x0008000000000000ULL,
-                            0x0000000C00000008ULL,0x0000000100000001ULL);
-                        u64 dvds=Q(ea2+0x400);
-                        u64 copyright=(dvds>>24)&0xffULL;   /* byte4 = CPM/CP_SEC/CGMS */
-                        u64 st_dma=run_atapi(dev,cb,cb_lpar,ea2,lpar2,2048,16,
+                        u64 inq0=Q(ea2);
+                        read_status=run_atapi(dev,cb,cb_lpar,ea2,lpar2,2048,16,
                             0x2800000000100000ULL,0x0100000000000000ULL,
                             0x0000000C00000001ULL,0x0000080000000003ULL);
-                        u64 rd_dma=Q(ea2);
-                        (void)run_atapi(dev,cb,cb_lpar,ea2+0x300,lpar2+0x300,18,1,
-                            0x0300000012000000ULL,0ULL,
-                            0x0000000C00000012ULL,0x0000000100000001ULL);
-                        u64 s0=Q(ea2+0x300);
-                        u64 s1=Q(ea2+0x308);
-                        /* sense key (s0 byte2 of response = offset 2 -> bits of s0),
-                         * ASC (s1 byte12), ASCQ (s1 byte13). Response: byte0..7 in s0,
-                         * byte8..15 in s1. sense key = byte2 low nibble; ASC=byte12;
-                         * ASCQ=byte13. */
-                        u64 skey=(s0>>40)&0x0fULL;          /* byte2 low nibble */
-                        u64 asc=(s1>>24)&0xffULL;           /* byte12 */
-                        u64 ascq=(s1>>16)&0xffULL;          /* byte13 */
-                        u64 sense24=(skey<<16)|(asc<<8)|ascq;
-                        /* leftover: rd_dma == INQUIRY first word => READ(10) wrote
-                         * nothing into ea2 (0 bytes delivered). */
-                        u64 leftover=(rd_dma==inq0)?1ULL:0ULL;
-                        data8=rd_dma;
-                        w1=((sense24&0xffffffULL)<<40)
-                           |((st_dma&0xffULL)<<32)
-                           |((prof16&0xffffULL)<<16)
-                           |((copyright&0xffULL)<<4)
-                           |((cap_lba!=0?1ULL:0ULL)<<3)
-                           |(leftover<<2)
-                           |((rd_pio!=0?1ULL:0ULL)<<1)
-                           |(rd_dma!=0?1ULL:0ULL);
-                    } else w1=(mret<<48)|0xBAD;
+                        data8=Q(ea2);
+                        if (data8!=inq0) path|=2;
+                        if ((data8>>8)==0x01434430303101ULL && read_status==0) path|=4;
+                    }
                 }
                 (void)lv1_close_device(bus,dev);
             }
-            probe_store(alloc,data8,w1);
+            probe_store(alloc,data8,read_status,boot,((u64)(u32)opened<<32)|path);
         }
     }
     if (!empty()) return result;
@@ -405,7 +383,12 @@ static __attribute__((noinline)) void snapshot(u64 result) {
     if (!stock_ufs_stat(fd,(void *)statbuf) && statbuf[5]==65536) {
         sec[55]=(u32)fd;
         for (u32 i=0;i<6;++i) sec[56+i]=statbuf[i];
-        (void)stock_raw_write(fd,0,(const void *)sec,512);
+        s64 written=stock_raw_write(fd,0,(const void *)sec,512);
+        if (written==512 && lease>1) {
+            /* Reuse the existing bounded stack sector; copy only safe records. */
+            for (u32 i=0;i<64;++i) sec[i]=Q(lease+0xc00+8ULL*i);
+            (void)stock_raw_write(fd,512,(const void *)sec,512);
+        }
     }
     (void)stock_ufs_close(fd);
 }

@@ -15,7 +15,7 @@ TEMPLATE=ROOT/'experiments/netemu_autoreturn'
 LLVM=Path('C:/Program Files/LLVM/bin')
 ELF_SHA='63f12b7e00959c758f8aedfd23d1b8bc78e8ae7d922048e4765aaaef1dbbc6d3'
 SELF_SHA='bad3e45c9a81f25726e414b146ea5a112f28216ab4bdd2fd9f5c81b33d04c80a'
-SLOT,END,CSTART=0x4800,0x7ff0,0x5000
+SLOT,END,CSTART=0x4800,0x7ff0,0x5100
 
 def sha(b): return hashlib.sha256(b).hexdigest()
 def phdrs(b):
@@ -80,7 +80,7 @@ def build():
     linker='''OUTPUT_FORMAT(elf64-powerpc)
 ENTRY(owned_refresh)
 SECTIONS {
- . = 0x5000;
+ . = 0x5100;
  .text : { *(.text .text.*) }
  .rodata : { *(.rodata .rodata.*) }
  . = ALIGN(8);
@@ -117,6 +117,8 @@ dcache_flush = 0x4ea0;
 lv1_send_device_command = 0x4ec0;
 lv1_connect_irq_plug = 0x4f00;
 lv1_check_async_status = 0x4f40;
+lv1_write_virtual_uart = 0x4fc0;
+lv1_read_virtual_uart = 0x5040;
 '''
     (OUT/'link.ld').write_text(linker)
     run([LLVM/'ld.lld.exe','-m','elf64ppc','-T',OUT/'link.ld','--no-undefined',
@@ -261,6 +263,8 @@ lv1_check_async_status = 0x4f40;
         code[pc-SLOT:pc-SLOT+len(block)]=block
         listing.extend(rows); syms[name]=pc
     emit_packed_sc('lv1_check_async_status',0x4f40,254,False,128)
+    emit_packed_sc('lv1_write_virtual_uart',0x4fc0,163,False,128)
+    emit_packed_sc('lv1_read_virtual_uart',0x5040,162,False,128)
     # Probe 7g: dcache_flush(addr=r3, lines=r4) -- hand-assembled, no stores, no
     # sub-calls, no sc. Invalidates `lines` 128-byte D-cache lines at addr so the
     # CPU readback of the DMA target is the device-written sector, not a stale

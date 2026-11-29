@@ -190,3 +190,19 @@ Crack the softemu CDVD command dispatch: the command code (block +0x40, e.g.
 read its jump/switch, or (b) empirically in probe 7v send the extracted setup
 sequence (0x1b -> 0x43 -> 0x46 -> 0xAD key-format) then READ(10) / a candidate
 PS2 read, and observe whether content unlocks. 7v is the next build.
+
+
+## Probe 7y update (2026-11-29)
+
+**PROVEN (PC):** auth-before-open probe, full status/flags parsing, short replies,
+safe header capture and owned device-output bounds passed 206 PPC cases.
+**PROVEN (console):** the combined port-10/port-2 run did not return in 245 s;
+no fresh snapshot was written. Stock netemu and A+B were restored and verified.
+**UNKNOWN:** the failing operation, auth status, and whether READ(10) ran.
+See [PROBE_7Y_CONSOLE_RESULT.md](PROBE_7Y_CONSOLE_RESULT.md).
+
+The earlier claims that missing auth definitively causes empty READ(10), or
+that this route requires inaccessible keys, remain **INFERRED / UNKNOWN**.
+Metadata success and absent content are measurements; their exact cause is
+not settled by them or by 7y's missing telemetry. Keep the secure-service
+identity/routing caveats from P16/P17 when selecting the next discriminator.

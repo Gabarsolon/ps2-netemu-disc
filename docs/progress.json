@@ -1,6 +1,6 @@
 {
-  "updated": "2026-11-27",
-  "note": "7v (PROVEN): read DVD STRUCTURE copyright/key (0xAD) from netemu partition then READ(10). copyright=0 (CPM=0, no CSS), but READ(10) STILL 0 bytes -> reading the key structure does NOT unlock content. Route A (replay PS2 disc auth as plain ATAPI from netemu) empirically BLOCKED: the content gate needs the secure 0x4b handshake (ss_server3 + disc keys), not a replayable CDB. Direct/firmware optical-read route is a dead end without secure-module keys. Realistic paths: B run ps2_softemu (has the auth subsystem), or C stage to HDD ISO (copy). See docs/COBRA_FEEDS_NETEMU_SCOPE.md.",
+  "updated": "2026-11-29",
+  "note": "7y PROVEN PC: 206 PPC cases and 217/217 store sites passed; auth-before-open and safe short-reply telemetry implemented. PROVEN console: no XMB return in 245 s, snapshot stayed zero; stock netemu and A+B verified restored. UNKNOWN: failing operation, auth result and sector content. TDU boot not achieved; see docs/PROBE_7Y_CONSOLE_RESULT.md.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
