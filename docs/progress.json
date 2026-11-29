@@ -1,6 +1,6 @@
 {
   "updated": "2026-11-29",
-  "note": "PROVEN (console): 7z v2 identifies the stopped prerequisite: event port 0x26 and device-event connection succeed, but guest IRQ 9 connection returns raw 0x1fffffff9 (low word -7, duplicate entry). No DMA/read/auth was issued. Clean XMB return in 73 s; stock netemu hash and A+B RAM sites verified restored. PROVEN (PC): 207 cases and all 232 store sites pass. Reviewing a polled route that leaves existing IRQ mappings intact. TDU boot not achieved.",
+  "note": "PROVEN (console): 7z v3 completes the polled optical path without claiming IRQ 9: event connection, DMA allocation/mapping and close succeed. READ(10) first bytes remain INQUIRY data. Three VUART writes accepted, but immediate reads return zero bytes; no auth status available. Clean XMB return in 73 s and stock netemu/A+B restored. PROVEN (PC): 208 cases, all 241 stores. Next: bounded reply polling with one outstanding request. TDU boot not achieved.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

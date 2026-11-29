@@ -264,8 +264,8 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                             else:
                                 assert self.write_rc==512 and self.status()==1 and len(self.sectors)==1
                                 assert sec==self.rd(self.native_return+0xc00,512)
-                                expected_count=3 if q[3]&1 else 0
-                                assert q[:3]==(0x4f574e375a000002,expected_count,self.q(MAIL+40))
+                                expected_count=3 if q[3]&1 and q[55]==0 else 0
+                                assert q[:3]==(0x4f574e375a000003,expected_count,self.q(MAIL+40))
                                 assert len(self.vuart_requests)==expected_count
                                 assert q[48]==0x5052455130303031
                             self.sectors.append(sec); self.ret(self.write_rc)
@@ -326,7 +326,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                             elif hv==197:
                                 assert (self.get('r3'),self.get('r4'),self.get('r6'))==(4,2,0)
                             elif hv==28:
-                                assert self.get('r3')==9 and self.get('r4')==getattr(self,'lv1_port',0x55)
+                                raise AssertionError('Polled probe must never claim a guest IRQ')
                             elif hv==174:
                                 assert (self.get('r3'),self.get('r4'),self.get('r5'),self.get('r6'),self.get('r7'))==(4,2,0x2000,0xC,0)
                             elif hv==176:
@@ -497,11 +497,11 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             assert m.phase()==4 and len(m.sectors)==2
             q=struct.unpack('>64Q',m.sectors[0]); assert q[23]==0x2000 and q[26]==P+a-E
             assert q[7]==a
-            assert getattr(m,"sc1_calls",0)==17 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1
+            assert getattr(m,"sc1_calls",0)==16 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1
             assert q[42]==1 and q[47:53]==(0x30700d0,0x949cb8,3,0,0,0)
             assert q[62:]==(0,0), tuple(map(hex,q[62:]))
             records=struct.unpack('>64Q',m.sectors[1])
-            assert records[48:56]==(0x5052455130303031,63,0x55,0,0,0x5000000,0,0)
+            assert records[48:56]==(0x5052455130303031,59,0x55,0,MASK,0x5000000,0,0)
             for i in range(3):
                 r=records[4+12*i:16+12*i]
                 assert r[2]==(0x38 if i==0 else 0x70)
@@ -539,15 +539,21 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             assert q[3]==7
             assert struct.unpack('>64Q',m.sectors[0])[62:]==(0x0143443030310100,0)
         case('read10_real_pvd_positive_model',content)
-        for label,settings in [('event_port_zero',{'lv1_port':0}),('open_error',{'lv1_open_ret':-6}),('irq_connect_error',{'lv1_conn_ret':-6}),
-                ('irq_plug_error',{'lv1_plug_ret':-6})]:
+        for label,settings in [('repository_absent',{'repo_found':0}),('event_port_zero',{'lv1_port':0}),('open_error',{'lv1_open_ret':-6}),('irq_connect_error',{'lv1_conn_ret':-6})]:
             def check(m,settings=settings):
                 probe_case(m,**settings)
                 assert struct.unpack('>64Q',m.sectors[0])[63]==MASK
                 p=struct.unpack('>64Q',m.sectors[1])
-                assert p[1]==0 and p[49]==(0 if 'lv1_open_ret' in settings else 39)
+                assert p[1]==0 and p[49]==(0 if 'lv1_open_ret' in settings or not settings.get('repo_found',1) else 35)
                 assert not m.vuart_requests
+                if not settings.get('repo_found',1):
+                    assert 'repo_devid' not in m.calls and 'repo_busid' not in m.calls
+                    assert not getattr(m,'sc1_calls',0)
             case('probe_'+label,check)
+        def close_failed(m):
+            p=probe_case(m,lv1_close_ret=-6)
+            assert p[1]==0 and p[49]==59 and p[55]==MASK-5 and not m.vuart_requests
+        case('probe_close_error_skips_auth',close_failed)
         print('PASS compiled startup + refresh + shutdown normal return control',flush=True)
         specs=[('split',[(64,True),(512,False),(3520,True)],1),
             ('exact',[(64,True),(128,False),(3904,True)],1),

@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-29. PROVEN (console): 7z v2 identifies the stopped prerequisite: event port 0x26 and device-event connection succeed, but guest IRQ 9 connection returns raw 0x1fffffff9 (low word -7, duplicate entry). No DMA/read/auth was issued. Clean XMB return in 73 s; stock netemu hash and A+B RAM sites verified restored. PROVEN (PC): 207 cases and all 232 store sites pass. Reviewing a polled route that leaves existing IRQ mappings intact. TDU boot not achieved._
+_Last update: 2026-11-29. PROVEN (console): 7z v3 completes the polled optical path without claiming IRQ 9: event connection, DMA allocation/mapping and close succeed. READ(10) first bytes remain INQUIRY data. Three VUART writes accepted, but immediate reads return zero bytes; no auth status available. Clean XMB return in 73 s and stock netemu/A+B restored. PROVEN (PC): 208 cases, all 241 stores. Next: bounded reply polling with one outstanding request. TDU boot not achieved._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

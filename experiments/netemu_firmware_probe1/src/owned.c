@@ -159,11 +159,11 @@ static __attribute__((noinline)) u64 vuart_auth(
 
 /* Firmware-route probe store. Block base arrives as an arg (same bounded pattern
  * as initialize): stores land only in free owned-block slots past the lease. */
-static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path) {
+static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path,u64 requests) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a000002ULL; /* OWN7Z v2 */
-    l[0xc08/8]=(path&1)?3:0; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
+    l[0xc00/8]=0x4f574e375a000003ULL; /* OWN7Z v3: polled completion */
+    l[0xc08/8]=requests; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 
 /* Fixed 64-byte prerequisite record in alloc+[d80,dc0). No new device calls. */
@@ -227,13 +227,14 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
             if (opened==0) {
                 port=lv1_event_rx_port(); called|=1;
                 cret=lv1_connect_irq_event(bus,dev,port,0); called|=2;
-                pret=lv1_connect_irq_plug(9,port); called|=4;
+                /* v2 measured duplicate entry for IRQ 9. Leave all guest IRQ
+                 * mappings intact: completion is polled through HV 254. */
                 /* Map two pages around the owned buffer, but all DMA output
                  * is strictly alloc+[400,c00), clear of lease and patterns.
                  * Unlike 7x, no output is directed into unowned free pool RAM. */
                 u64 ea2=alloc+0x400, lpar2=ob_lpar+0x400;
                 u64 page_lpar=ob_lpar&~0xfffULL;
-                if (port && cret==0 && pret==0) {
+                if (port && cret==0) {
                     dma=lv1_alloc_dma(bus,dev,0x2000,0xC,0); called|=8;
                     if (dma) {
                         mret=lv1_map_dma(bus,dev,page_lpar,dma,0x2000,
@@ -256,13 +257,14 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                 }
                 closed=lv1_close_device(bus,dev); called|=32;
             }
-            if (opened==0 && (path&1)) {
+            u64 auth_ready=opened==0 && (path&1) && closed==0;
+            if (auth_ready) {
                 (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x46,alloc+0xc20);
                 (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
                 (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xce0);
             }
             probe_prerequisites(alloc+0xd80,called,port,cret,pret,dma,mret,closed);
-            probe_store(alloc,data8,read_status,boot,((u64)(u32)opened<<32)|path);
+            probe_store(alloc,data8,read_status,boot,((u64)(u32)opened<<32)|path,auth_ready?3:0);
         }
     }
     if (!empty()) return result;

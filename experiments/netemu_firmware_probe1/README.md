@@ -1,4 +1,10 @@
-# Firmware probe 7z v2: optical prerequisite diagnostics
+# Firmware probe 7z v3: polled optical completion
+
+**PROVEN (console):** v3 returned cleanly in 73 seconds. DMA mapped and
+commands completed without a guest IRQ claim. READ(10)'s first word remained
+INQUIRY data. All three VUART writes were accepted; all immediate reads were
+empty. Stock netemu and A+B RAM values were restored and verified. See
+[the v3 result](../../docs/PROBE_7Z_V3_CONSOLE_RESULT.md).
 
 **PROVEN (console):** v2 returned in 73 seconds. Device-event connection
 succeeded, but guest IRQ 9 connection returned raw `0x1fffffff9` (low word
@@ -24,9 +30,9 @@ calls can still hang or power off. Always restore stock netemu through
 ## Sequence and owned layout
 
 After the existing allocator/epoch/context checks, the probe enumerates/opens
-the optical device, connects its IRQ, allocates/maps DMA, issues INQUIRY and
+the optical device, connects its device-event port, allocates/maps DMA, issues INQUIRY and
 READ(10) LBA 16, checks the ISO9660 PVD prefix, and closes the device. Only if
-open and DMA mapping succeeded does it send these requests:
+open, DMA mapping, and close succeeded does it send these requests:
 
 1. Port 10, `0x5004(0x46)`.
 2. Port 10, `0x5005`, disc type `0x13`.
@@ -69,7 +75,7 @@ write is the extension written at file offset 512.
 
 The extension is 64 big-endian u64 words:
 
-- Words 0..3: magic/version `0x4f574e375a000002`, request count 3 (or 0 when
+- Words 0..3: magic/version `0x4f574e375a000003`, request count 3 (or 0 when
   the optical prerequisites failed), matching
   startup boot TB, and `(u32)open_status << 32 | path_flags`.
 - Path flags: bit 0 DMA mapped, bit 1 first word changed from INQUIRY,
@@ -85,11 +91,14 @@ The extension is 64 big-endian u64 words:
   which calls ran, in that order. Uncalled results are displayed as null;
   zero is retained as a real returned value. The record occupies owned
   `alloc+[0xd80,0xdc0)`, clear of the three request records and integrity data.
+  In v3 bit 2 is always clear: the IRQ-plug call is omitted. Normal full
+  completion has mask `0x3b`; an uncalled IRQ-plug result is null.
 
 The event-port and DMA wrappers currently retain only the output value, so
 their raw hypercall status remains unavailable. IRQ, mapping and close results
-are full status values. This addition identifies the failed prerequisite
-without removing its guard or issuing any extra device call.
+retain both the raw value and signed low 32-bit status, matching native word
+comparisons. The v2 duplicate result remains readable as raw `0x1fffffff9`
+and status `-7`. Earlier snapshot formats remain supported.
 
 Status is read at reply `+0x22`, flags at `+0x38` only when present. Complete
 `0x38`-byte `0x5004` replies are accepted. The decoder displays absent flags as
@@ -110,7 +119,7 @@ verifies optical-close-before-VUART order, CPU stores, DMA destination bounds, a
 key-region CPU loads, snapshot/error behavior and native ABI preservation.
 Hypervisor, device, scheduler and UFS behavior remain modeled.
 
-The private console runner is `local_only/run_7z_v2.py`. It uses the proven
+The private console runner is `local_only/run_7z_v3.py`. It uses the proven
 installer, backups on both machines, HTTP/wattage liveness, and a stock restore
 attempt in `finally`. The observed hang required subsequent recovery and
 restoration; `finally` cannot restore flash while webMAN is unreachable.
