@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-29. PROVEN (console): 7z v4 bounded receive obtains 56 bytes after the first request, but reply operation is 0x18004 rather than 0x5004; sequence correctly stops before both 0x5005 requests. Polled DMA/commands still work, no PVD. Clean XMB return in 76 s; stock netemu/A+B restored. PROVEN (PC): 213 cases and all 255 stores. Static review finds 0x5004 has a 0x30-byte body versus 0x5005's 0x60; tracing envelope lengths before fixing sender. TDU boot not achieved._
+_Last update: 2026-11-29. PROVEN (console): 7z v5's native-sized 64-byte 0x5004 request still gets the same 56-byte broker error 0x18004/5; later requests stop. Clean XMB return in 76 s; stock netemu/A+B restored. PROVEN (PC): 214 cases, all 255 stores. Static dispatcher tracing points to caller/operation admission, not a validated drive-auth status. Exact predicate UNKNOWN; TDU boot not achieved._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

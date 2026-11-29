@@ -1,4 +1,9 @@
-# Firmware probe 7z v4: bounded reply collection
+# Firmware probe 7z v5: class-sized requests
+
+**PROVEN (static PC):** the `0x5004` size method returns body size `0x30`,
+while `0x5005` returns `0x60`. V5 applies the existing FACE length-field
+pattern with these per-class sizes and sends 64 versus 112 bytes. **UNKNOWN:**
+whether this resolves v4's unexpected reply on the console.
 
 **PROVEN (console):** v4 returned in 76 seconds and received a 56-byte reply
 with unexpected operation `0x18004` to the first `0x5004/0x46` request. The
@@ -88,7 +93,7 @@ write is the extension written at file offset 512.
 
 The extension is 64 big-endian u64 words:
 
-- Words 0..3: magic/version `0x4f574e375a000004`, actual request count 0..3
+- Words 0..3: magic/version `0x4f574e375a000005`, actual request count 0..3
   (zero when optical prerequisites failed), matching
   startup boot TB, and `(u32)open_status << 32 | path_flags`.
 - Path flags: bit 0 DMA mapped, bit 1 first word changed from INQUIRY,
@@ -132,7 +137,7 @@ verifies optical-close-before-VUART order, CPU stores, DMA destination bounds, a
 key-region CPU loads, snapshot/error behavior and native ABI preservation.
 Hypervisor, device, scheduler and UFS behavior remain modeled.
 
-The private console runner is `local_only/run_7z_v4.py`. It uses the proven
+The private console runner is `local_only/run_7z_v5.py`. It uses the proven
 installer, backups on both machines, HTTP/wattage liveness, and a stock restore
 attempt in `finally`. The observed hang required subsequent recovery and
 restoration; `finally` cannot restore flash while webMAN is unreachable.

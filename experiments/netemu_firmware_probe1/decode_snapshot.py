@@ -49,9 +49,9 @@ def decode(data):
         need(attempts==(0 if status in (2,3) else 1),'Declined attempt count')
     probe7y=probe7z=None
     extension=int.from_bytes(data[512:520],'big') if len(data)>=1024 else 0
-    if extension in (0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004):
+    if extension in (0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005):
         version='7y' if extension==0x4f574e3759000001 else '7z'
-        polling=extension==0x4f574e375a000004
+        polling=extension in (0x4f574e375a000004,0x4f574e375a000005)
         expected=([(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
                   if version=='7y' else [(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)] if int.from_bytes(data[520:528],'big')==3 else [])
         x=struct.unpack('>64Q',data[512:1024])
@@ -60,7 +60,7 @@ def decode(data):
         need(status==1 and x[1]==len(expected) and x[2]==m[5],version+' extension count/boot mismatch')
         need(x[3]&0xfffffff8==0,version+' reserved flags')
         if version=='7z':
-            gate=bool(x[3]&1) and (extension not in (0x4f574e375a000003,0x4f574e375a000004) or x[55]==0)
+            gate=bool(x[3]&1) and (extension not in (0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005) or x[55]==0)
             need(gate==bool(expected),version+' request gate mismatch')
         records=[]
         kinds={1:'write_error',2:'short_write',3:'read_error',4:'timeout' if version=='7y' or polling else 'short_reply',5:'wrong_reply',6:'reply_ok',7:'oversized_read'}
@@ -88,8 +88,8 @@ def decode(data):
             dma_mapped=bool(x[3]&1),first_word_changed=bool(x[3]&2),pvd_signature=bool(x[3]&4),
             read_status=hex(q[63]),read_first8=hex(q[62]),
             content_proven=bool(x[3]&4) and q[63]==0 and q[62]>>8==0x01434430303101)
-        if extension in (0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004):
-            polled=extension in (0x4f574e375a000003,0x4f574e375a000004)
+        if extension in (0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005):
+            polled=extension in (0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005)
             masks=(0,35,43,59) if polled else (0,39,47,63)
             need(x[48]==0x5052455130303031 and x[49] in masks,'7z prerequisite schema')
             mask=x[49]

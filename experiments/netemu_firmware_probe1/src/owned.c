@@ -111,7 +111,8 @@ static __attribute__((noinline)) u64 run_atapi(
  * copies only reply [0,0x40); key regions [0x40,0x70) are never loaded. */
 static __attribute__((noinline)) void build_vuart(u64 a,u64 op,u64 a38,u64 a40) {
     volatile u64 *s=(volatile u64 *)a;
-    s[0]=0x0000FACE00005000ULL; s[1]=0x0000006000000060ULL;
+    u64 body=op==0x5004?0x30:0x60;
+    s[0]=0x0000FACE00005000ULL; s[1]=(body<<32)|body;
     s[2]=op; s[3]=0x0000000000005000ULL;
     s[4]=0; s[5]=0; s[6]=0x1020000401000001ULL;
     s[7]=a38; s[8]=a40;
@@ -137,9 +138,10 @@ static __attribute__((noinline)) u64 vuart_auth(
      * 5005 instead treats wire+38 as the start of its structured payload. */
     build_vuart(req,op,op==0x5005?(param<<48):param,
         op==0x5005?0x0000004B00000000ULL:0);
-    u64 wr=lv1_write_virtual_uart(port,ob_lpar+0x140,0x70);
+    u64 request_size=op==0x5004?0x40:0x70;
+    u64 wr=lv1_write_virtual_uart(port,ob_lpar+0x140,request_size);
     u64 tot=0, last=0, kind=1;
-    if ((wr>>32)==0 && (u32)wr==0x70) {
+    if ((wr>>32)==0 && (u32)wr==request_size) {
         u64 wanted=op==0x5004?0x38:0x70;
         u64 t0=__builtin_readcyclecounter();
         kind=4;
@@ -169,7 +171,7 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path,u64 requests) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a000004ULL; /* OWN7Z v4: one outstanding request */
+    l[0xc00/8]=0x4f574e375a000005ULL; /* OWN7Z v5: class-sized requests */
     l[0xc08/8]=requests; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 

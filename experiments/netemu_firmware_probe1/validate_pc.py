@@ -266,7 +266,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert sec==self.rd(self.native_return+0xc00,512)
                                 expected_count=len(self.vuart_requests)
                                 assert (1<=expected_count<=3) if q[3]&1 and q[55]==0 else expected_count==0
-                                assert q[:3]==(0x4f574e375a000004,expected_count,self.q(MAIL+40))
+                                assert q[:3]==(0x4f574e375a000005,expected_count,self.q(MAIL+40))
                                 assert len(self.vuart_requests)==expected_count
                                 assert q[48]==0x5052455130303031
                             self.sectors.append(sec); self.ret(self.write_rc)
@@ -308,10 +308,12 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert ob+0x200<=vuaddr<vuaddr+vun<=ob+0x270
                             elif hv==163:
                                 vuport=self.get('r3')
-                                assert vuport==10 and self.get('r5')==0x70 and (getattr(self,'device_closed',False) or getattr(self,'lv1_open_ret',0)!=0)
+                                assert vuport==10 and (getattr(self,'device_closed',False) or getattr(self,'lv1_open_ret',0)!=0)
                                 vu=self.native_return+0x140
                                 assert self.get('r4')==P+(vu-E)
                                 assert self.q(vu)==0x0000FACE00005000 and self.q(vu+0x10) in (0x5004,0x5005)
+                                body=0x30 if self.q(vu+0x10)==0x5004 else 0x60
+                                assert self.q(vu+8)==body<<32|body and self.get('r5')==body+0x10
                                 assert self.q(vu+0x30)==0x1020000401000001
                                 op=self.q(vu+0x10); param=self.q(vu+0x38)>>48&255 if op==0x5005 else self.q(vu+0x38)
                                 assert self.q(vu+0x38)==(param<<48 if op==0x5005 else param)
@@ -320,7 +322,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert self.vuart_requests==[(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)][:len(self.vuart_requests)]
                                 packet=bytearray(0x38 if op==0x5004 else 0x70)
                                 struct.pack_into('>I',packet,0,0xFACE if not getattr(self,'bad_magic',False) else 0xdead)
-                                struct.pack_into('>Q',packet,0x10,op)
+                                struct.pack_into('>Q',packet,0x10,getattr(self,'vu_reply_op',op))
                                 struct.pack_into('>H',packet,0x22,0x1234 if op==0x5004 else 0x16)
                                 if op==0x5005: packet[0x38]=0xa7; packet[0x40:]=bytes([0xdd])*0x30
                                 self.vuart_pending=(bytes(packet),0)
@@ -368,7 +370,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                             elif hv==163:
                                 error=getattr(self,'vu_write_error',0)
                                 if len(self.vuart_requests)!=getattr(self,'vu_write_fail_at',len(self.vuart_requests)):error=0
-                                self.put('r4',getattr(self,'vu_write_count',0x70)); self.put('r3',error)
+                                self.put('r4',getattr(self,'vu_write_count',0x40 if op==0x5004 else 0x70)); self.put('r3',error)
                             elif hv==197:
                                 self.put('r3',getattr(self,'lv1_conn_ret',0))
                             elif hv==28:
@@ -551,7 +553,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
         for label,settings,kind in [
             ('timeout',{'vu_timeout':True},4),('read_error',{'vu_read_error':-6},3),
             ('write_error',{'vu_write_error':-4},1),('short_write',{'vu_write_count':0x38},2),
-            ('bad_magic',{'bad_magic':True},5),('oversized_read',{'vu_read_count_override':0x71},7)]:
+            ('bad_magic',{'bad_magic':True},5),('unexpected_operation',{'vu_reply_op':0x18004},5),('oversized_read',{'vu_read_count_override':0x71},7)]:
             def check(m,settings=settings,kind=kind):
                 q=probe_case(m,**settings)
                 assert q[1]==1 and q[7]>>56==kind and len(m.vuart_requests)==1
