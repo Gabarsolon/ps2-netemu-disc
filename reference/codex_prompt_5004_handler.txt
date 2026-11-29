@@ -1,0 +1,55 @@
+Device-compatibility engineering task on the owner's own PS3 console firmware,
+decode only. No files are modified. Work entirely offline with pyghidra.
+
+GOAL
+Explain, from the firmware module, how the optical-drive media-identification
+service decides its reply, so the PS3's PS2 emulator can form a request that
+the service accepts.
+
+INPUT FILE
+local_only/analysis/p0i/modules/ss_server1.elf
+This is a PowerPC 64-bit big-endian PS3 system module from firmware 4.93.
+Load it in Ghidra via pyghidra (HeadlessPyGhidraLauncher, JVM -Xmx3G, one job
+at a time). PPC64 BE, ELFv1-style.
+
+BACKGROUND (verified facts)
+- This service answers two operation ids: 0x5004 and 0x5005. They are part of
+  the drive's media-identification handshake.
+- Request wire layout: a 16-byte envelope (magic 0x0000FACE at +0x00, service
+  0x5000 at +0x04), the operation id as a big-endian u64 at +0x10, a caller id
+  (u64 0x1020000401000001) at +0x30. For op 0x5004 the sub-operation is a
+  big-endian u64 at wire +0x38.
+- Routing already known: executor for op 0x5004 is the function at 0x8001e760;
+  it calls a helper at 0x800207e8 that switches on the sub-operation u64. The
+  observed sub-operation values are 0x1e, 0x8d, 0x29, 0x04, 0x46, 0x52, 0x2b,
+  and 0x01..0x04. Sub-operation 0x46 is the drive media-identification one.
+- Observed replies on the live console for sub-operation 0x46:
+  * A request issued by the main system returns success: a reply word 0x5A.
+  * A request issued by the emulator partition returns a 0x38-byte reply with
+    u64 0x0000000000018004 at +0x10, status u16 0x0005 at +0x22, and u64
+    0x0000000580008688 at +0x20.
+  So the same sub-operation yields 0x5A for one caller and status 0x0005 for
+  the other.
+
+WHAT TO PRODUCE (write to reference/CODEX_5004_FINDINGS.md)
+1. The decompiled logic of helper 0x800207e8 for the sub-operation 0x46 branch:
+   what it reads from the request, what state or table it consults, and every
+   path that leads to a returned status.
+2. The meaning of the returned status value 0x0005 in this handler (trace where
+   that constant or its source comes from), and the meaning of the success
+   value 0x5A. If 0x0005 is an error enum, name the condition that sets it.
+3. The exact thing that differs between the accepted path (0x5A) and the
+   rejected path (0x0005): name the request field, caller-id check, table
+   lookup, or partition/permission state the handler branches on. State
+   whether a caller other than the main system can satisfy it, and if so, with
+   which request fields.
+4. Cite every address and function you rely on (helper, executor, any callees,
+   any global tables), so the finding can be re-checked.
+
+CONSTRAINTS
+- Decode only; do not modify ss_server1.elf or any file except the findings
+  markdown you create.
+- Keep the writeup in plain device-compatibility terms: which function, which
+  field, which value, which branch.
+- If a referenced address is not what the background says, report the
+  discrepancy rather than forcing the expected answer.
