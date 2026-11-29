@@ -11,7 +11,7 @@ The flow and rationale below describe the proposed mechanism.
 When attempting to launch physical optical retail PS2 discs directly from the XMB disc icon (`PlayStation®2 Format Disc`) on PS3 Slim consoles running Evilnat 4.93 CEX Cobra 8.5:
 
 1. **Cobra Stage2 Hard Panic**:  
-   In Cobra CFW (`storage_ext_cobra7.c`, line 2573), the function `shutdown_copy_params_patched` intercepts `sys_sm_shutdown(0x8204)` (the shutdown code for booting into `ps2_netemu`). It contains an explicit hard panic for physical optical discs:
+   In Cobra CFW (`storage_ext_cobra7.c`, line 2573), the function `shutdown_copy_params_patched` handles `sys_sm_shutdown(0x8204)` (the shutdown code for booting into `ps2_netemu`). It contains an explicit hard panic for physical optical discs:
    ```c
    if (disc_emulation == EMU_OFF && (effective_disctype == DEVICE_TYPE_PS2_CD || effective_disctype == DEVICE_TYPE_PS2_DVD)) {
        fatal("Sorry, no optical disc support in ps2_netemu\n");
@@ -55,7 +55,7 @@ Disassembly of `shutdown_copy_params_patched` in decrypted Cobra `stage2.cex`:
 ...
 ```
 
-Right after the check, if execution bypasses the panic and jumps to `0x005308D4`:
+Right after the check, if execution skips the panic and jumps to `0x005308D4`:
 - Cobra sets `prepare_ps2emu = 1`.
 - Calls `build_netemu_params`, formatting `argp` with `--COBRA--` and writing `/dev_hdd0/tmp/game/ps2bootparam.dat`.
 - Since `disc_emulation == EMU_OFF`, Cobra deletes `/dev_hdd0/tmp/game/ps2emu.dat` (so netemu does not expect an ISO file).
@@ -65,7 +65,7 @@ Right after the check, if execution bypasses the panic and jumps to `0x005308D4`
 
 ## 3. Position-Independent Kernel Trampoline Design
 
-To avoid modifying flash or kernel binaries permanently, an executable trampoline is injected into unused zero-alignment space at `0x0053BD00` in Cobra's resident RAM.
+To avoid modifying flash or kernel binaries permanently, an executable trampoline is placed in unused zero-alignment space at `0x0053BD00` in Cobra's resident RAM.
 
 ### 3.1 Kernel DSI Exception Prevention (PIC Addressing)
 In 64-bit PowerPC on Cell OS LV2, accessing absolute 32-bit addresses without the kernel effective address prefix (`0x80000000`) causes a kernel Data Storage Interrupt (DSI page fault / panic) because user-space segment registers are unmapped during shutdown.

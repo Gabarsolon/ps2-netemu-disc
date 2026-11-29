@@ -174,7 +174,7 @@ The code cave at `0x4800..0x7FF0` hosts the trampolines:
 - `0x4940`: `raw_write` (target `0x1ed458`, TOC `0x751280`)
 - `0x4980`: `hdd_cache_flush` (target `0x12cc98`, TOC `0x751280`)
 - `0x49C0`: `entry_menu` (target `s4_menu`, saves/restores TOC, extracts row `r3`)
-- `0x4A00`: Payload C code (`hddlog.o` + `probe.o`)
+- `0x4A00`: added C code (`hddlog.o` + `probe.o`)
 
 NO custom hypercalls (`sc 0`) are written into our code. All storage hypercalls are executed exclusively by the stock functions (`raw_write` and `hdd_cache_flush`).
 
@@ -196,7 +196,7 @@ NO custom hypercalls (`sc 0`) are written into our code. All storage hypercalls 
   - SHA-256: `57507f5daafc67084ad94d9fb7250c5ee50a33db65027063a3c73fbdf4a0ddb1`
 - **Code Cave Allocation**:
   - Trampolines: `0x4800..0x4A00` (512 bytes)
-  - Payload text/rodata: `0x4A00..0x58A0` (3,744 bytes)
+  - Added-code text/rodata: `0x4A00..0x58A0` (3,744 bytes)
   - Total code cave footprint: 4,256 bytes / 14,320 bytes (29.7%)
 
 ### 5.2 Strict `p1a_audit.py` Results
@@ -206,7 +206,7 @@ p1a   sha256 8d723e7c3072a557b0f7881d26b71e71a1be8b55e9ad3dc0122b773888f7884f
 sc instructions in changed/added executable ranges: []
 stores in changed/added executable ranges: 124
 ```
-**ZERO** `sc` instructions in our payload. All stores strictly to stack (`r1`), arena buffers (`r3`, `r4`, `r5`, `r6`, `r8`), and mailbox (`r23`, `r27`, `r28`, `r29`, `r30`).
+**ZERO** `sc` instructions in our added code. All stores strictly to stack (`r1`), arena buffers (`r3`, `r4`, `r5`, `r6`, `r8`), and mailbox (`r23`, `r27`, `r28`, `r29`, `r30`).
 
 ### 5.3 PyGhidra `validate_pc.py` Test Suite Outcome
 1. **Happy Path (L0 4-record durable write & flush)**:
@@ -219,9 +219,9 @@ stores in changed/added executable ranges: 124
 2. **Busy HDD Guard**:
    - Tested 5 conditions: `H+0x38 != 0`, `H+0x48 != 0`, `H+0x85 == 0`, `H+0x78 != 0`, `ufs_lock != 0`.
    - In all 5 cases: exactly 0 UFS calls issued, zero writes, zero flushes.
-3. **Missing File Injection**:
+3. **Missing File Error Case**:
    - `ufs_open -> -2`: zero writes, zero flushes, label displays `P3B-L0 FAIL: NO FILE (/tmp/netemu_log.bin missing)`, 0 leaked slots.
-4. **Write Error Injection**:
+4. **Write Error Case**:
    - `raw_write -> -5`: fd closed immediately, flush skipped, 0 leaked slots.
 5. **Memory Store Range Audit**:
    - All stores verified inside stack, 96-byte mailbox `[0x930F20, 0x930F80)`, or 4 KiB arena.

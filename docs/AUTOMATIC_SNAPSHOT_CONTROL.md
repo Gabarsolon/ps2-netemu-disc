@@ -63,7 +63,7 @@ checks were consolidated. These use native/UFS boundaries
 explicitly modeled. They checked both real hooks/trampolines, native-first
 ABI, timer/publication guards, errors and allowed RAM writes. A parent fixture
 correction let the deliberate poisoned-EA case check capture without requiring
-the default EA; the payload was unchanged. Compile/store audits, unchanged
+the default EA; the added code was unchanged. Compile/store audits, unchanged
 segment headers, patch-only diff and exact SELF decrypt round-trip passed.
 
 Test SELF SHA256:

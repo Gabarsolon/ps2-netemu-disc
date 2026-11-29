@@ -12,7 +12,7 @@
 
 **PROVEN (PC):** `CORE_OS_PACKAGE.pkg` from the official 3.55 OFW PUP (`C:\Users\remus\Downloads\3.55-OFW-PS3UPDAT.PUP`, SHA-256 `334e60a4ef5843a688c1c6aebf0951c3259429233c7a5aca5a24f0edad78a192`) was decrypted using the public SCEPKG ERK/RIV. Its file table contains 24 entries (`lv0`, `lv1ldr`, `lv2ldr`, `isoldr`, `appldr`, `lv1.self`, `lv2_kernel.self`, etc.).
 
-**PROVEN (PC):** `lv1.self` (SELF type 2, revision 0, version `0x0003005500000000`) decrypted cleanly using the local key vault. All five section HMACs (including four load segments) were verified with full zero metadata padding. Decrypted segments exactly match the ELF program headers.
+**PROVEN (PC):** `lv1.self` (SELF type 2, revision 0, version `0x0003005500000000`) decrypted cleanly using the local key set. All five section HMACs (including four load segments) were verified with full zero metadata padding. Decrypted segments exactly match the ELF program headers.
 
 | Artifact | Location | SHA-256 | Size | Notes |
 |---|---|---|---:|---|
@@ -215,7 +215,7 @@ Because 3.55 LV1 **never panics on `lv1_open_device` failure** (it returns clean
 
 2. **4.93 LV1 Introduces Strict Sandbox Panics for Netemu LPAR (Rank 2):**
    - 3.55 had no `0x8204` netemu profile. When Sony added `ps2_netemu.self` for PS2 Classics on OFW 3.56/4.xx, they created a new restricted LPAR profile designed strictly for encrypted ISO images from HDD.
-   - If modern LV1 contains an explicit security assertion that panics/terminates the partition if the netemu LPAR attempts to claim physical optical storage hardware (to prevent disc authentication bypasses), `lv1_open_device` could reach an `lv1_panic` path that does not exist in 3.55.
+   - If modern LV1 contains an explicit security assertion that panics/terminates the partition if the netemu LPAR attempts to claim physical optical storage hardware (to prevent disc authentication workarounds), `lv1_open_device` could reach an `lv1_panic` path that does not exist in 3.55.
 
 3. **Hypercall ABI / Register Trampoline Violation in Guest Hook (Rank 3 — Weaker):**
    - Stock netemu routes hypercalls through a dynamic bridge at `0xc50..0xca0` using `r11 = 0x80000000 | n`.
@@ -232,7 +232,7 @@ To confirm whether 4.93 LV1 contains a panic in `open_device` or an updated `0x8
    - Unpack CORE_OS container to extract `lv1.self`.
 3. **Decryption Requirement:**
    - 4.93 `lv1.self` uses SELF type 2, version `0x0004093000000000`.
-   - The local key vault (`dl\key_vault.cpp` / `dl\keys.h`) must contain the revision key for 4.93 LV1.
+   - The local key set (`dl\key_vault.cpp` / `dl\keys.h`) must contain the revision key for 4.93 LV1.
    - Once present, `tools/p0h_extract.py` will decrypt `lv1.self` to `lv1_493.elf` and extract its embedded SPP and SS modules for direct side-by-side diffing against 3.55.
 
 ---

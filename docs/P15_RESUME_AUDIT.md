@@ -50,7 +50,7 @@ addresses have not changed.
 
 **Validation:** `python -I -B tools/test_cobra_patcher.py` passes 16 tests entirely offline.
 It covers highlighted/aligned HTML, missing/duplicate rows, stock/active/unknown
-states, each corrupted byte, dropped payload writes, failed activation, and
+states, each corrupted byte, dropped writes from the added code, failed activation, and
 failed unhooking. This tests the host patcher, not execution on the Cell CPU.
 The corrected parser also passed a live read-only `--check` against webMAN.
 Live HTML exposed a navigation label adjoining the first dump row; parsing is

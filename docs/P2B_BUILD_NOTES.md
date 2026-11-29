@@ -195,7 +195,7 @@ All binaries built into `local_only/p2b/` using `python netemu_p2b/build.py`.
 - `0x4800`: `lv1_hcall` generic hypercall wrapper (72 bytes, exact stock match)
 - `0x4990`: `native_alloc` trampoline -> `0xB9848` (16 bytes)
 - `0x49a0`: `alloc_buffer` trampoline -> `0x19a5c` (16 bytes, variants H1..H3)
-- `0x49b0`: `probe_run` entry point and full probe payload
+- `0x49b0`: `probe_run` entry point and full probe code
 - Code Sizes:
   - **H0**: 3048 bytes (21.3% cave capacity)
   - **H1**: 3544 bytes (24.7% cave capacity)

@@ -93,7 +93,7 @@ Byte-level and pseudo-disassembly verification performed with pyghidra (`tools/p
     - Returns `blr` with `rc` in `r3`.
   - `0x4850..0x488c` (60 bytes): `repo_read` trampoline (calls stock helper `0x111eb8`).
   - `0x4890..0x48cc` (60 bytes): `entry_menu` hook trampoline (calls `s4_menu`).
-  - `0x4900..0x5238` (2360 bytes): compiled C payload from `probe.c`.
+  - `0x4900..0x5238` (2360 bytes): compiled C code from `probe.c`.
   - Total code slot footprint: 2616 bytes (`0x4800..0x5238`), well under 14,320-byte capacity.
 - **Fail-open Hook at `0x270FFC`**:
   - Patched with `bl entry_menu` (`0x4890`).

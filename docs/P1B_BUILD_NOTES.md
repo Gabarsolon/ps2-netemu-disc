@@ -15,7 +15,7 @@ Nothing installed; no console contact.
   - [x] Repository ID reading vs HDD init (`bus/N/id`, `bus/N/dev/M/id`).
   - [x] Mailbox layout (96 bytes `[0x930F20, 0x930F80)`).
 - [x] Implement `netemu_p1b/`:
-  - [x] Probe payload adding open/close (LV1 170, 171) and HDD control (bus 4, dev with type 0, port 2).
+  - [x] Probe code adding open/close (LV1 170, 171) and HDD control (bus 4, dev with type 0, port 2).
   - [x] Immutable label tables for Pages A, B, C, D.
   - [x] Trampolines and linker script.
 - [x] Build & roundtrip:
@@ -47,7 +47,7 @@ Nothing installed; no console contact.
   - Code slot used: 2,280 bytes (`0x4800..0x50E8`, 15.9% usage)
 - Extended RO data segment: 445,536 bytes (`0x74E930..0x7BB590`, ends well below `0x821000`)
 - Patches applied:
-  - Trampolines + payload in code slot `0x4800..0x50E8`
+  - Trampolines + added code in code slot `0x4800..0x50E8`
   - Menu-row hook at `0x270FFC`: `bl entry_menu` (`0x4bd93885`, expected original `0xe882cea8` verified)
   - PHDR1 extended to `0x7BB590` to hold immutable diagnostic labels
 

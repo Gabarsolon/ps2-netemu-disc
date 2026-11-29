@@ -1,4 +1,4 @@
-# Open questions (ranked by what they unlock)
+# Open questions (ranked by what they answer)
 
 All UNKNOWN until settled. For each: why it matters, how to settle it, who/what does it.
 
@@ -33,11 +33,11 @@ All UNKNOWN until settled. For each: why it matters, how to settle it, who/what 
 - Every drive command needs a hard timeout and a bail-out. What does the emulator do if the disc is removed mid-game? Must not hang the console. Test the unplug/eject cases on the PC harness first, then the console.
 
 ## R8. Plan B feasibility: USB DVD drive through the emulator's USB stack
-- Does the emulator's USB layer support bulk endpoints and can our payload add a mass-storage reader? We have used control transfers (`0x5F08C -> 0x85538`, submit boundary `0x83060`) and interrupt-in completions (`D19AC`, `D15CC`); bulk is untouched.
+- Does the emulator's USB layer support bulk endpoints and can our added code add a mass-storage reader? We have used control transfers (`0x5F08C -> 0x85538`, submit boundary `0x83060`) and interrupt-in completions (`D19AC`, `D15CC`); bulk is untouched.
 - Settle after R1/R2 if they fail: analysis of the USB submit API and the PC harness.
 
 ## R9. CFW-side options (Plan C)
-- Could a CFW change give the PS2 partition the BD device at PS2 launch? Look at how the CFW (Evilnat/Cobra) already patches the PS2 launch path (the Cobra payload is embedded in the emulator, which suggests the CFW works by patching the emulator file itself). Probably out of scope.
+- Could a CFW change give the PS2 partition the BD device at PS2 launch? Look at how the CFW (Evilnat/Cobra) already patches the PS2 launch path (the Cobra module is embedded in the emulator, which suggests the CFW works by patching the emulator file itself). Probably out of scope.
 
 ## R10. Where is the existing knowledge outside this repo?
 - psdevwiki "PS2 Emulation" and "PS2 Netemu" pages; kozarovv's and 3141card's posts on psx-place (netemu patches, hypervisor access); Predator0808's emulator-mods thread; the Cobra source (COBRA-7-3 on GitHub, `ps2` and `storage` sections); PS3 Linux sources (ps3-storage, ps3rom). Note psx-place blocks automated fetches (HTTP 403): fetch those pages in a browser and paste the text here.

@@ -141,7 +141,7 @@ Detailed addresses and evidence are in [P0_CDVD_NOTES.md](P0_CDVD_NOTES.md). **I
 
 **INFERRED:** reading later needs a separately validated device DMA mapping, optical region and block size, event/interrupt ownership, independent tag/status state and a real deadline. The HDD's region 1, 512-byte sectors and global cache cannot be assumed for the drive. Linux optical code supplies a public ATAPI command-1 pattern; the stock crypto command-0x88 wrapper does not. Sharing one physical buffer may be possible if explicitly mapped for both devices and serialized, but that is not established here.
 
-**UNKNOWN (console):** optical repository visibility, assignment/ACLs, actual LV1 IDs, whether open succeeds, whether commands/regions are permitted, PS2 DVD/CD sector readability, readiness/authentication behavior and deadline recovery. A CFW hypercall-dispatch patch does not by itself settle device assignment. No P1 payload was built in P0.
+**UNKNOWN (console):** optical repository visibility, assignment/ACLs, actual LV1 IDs, whether open succeeds, whether commands/regions are permitted, PS2 DVD/CD sector readability, readiness/authentication behavior and deadline recovery. A CFW hypercall-dispatch patch does not by itself settle device assignment. No P1 probe code was built in P0.
 
 ## Validation and deliverables
 
@@ -154,6 +154,6 @@ Detailed addresses and evidence are in [P0_CDVD_NOTES.md](P0_CDVD_NOTES.md). **I
 - UNKNOWN: after successful open, test DMA/region setup separately before any optical read.
 - UNKNOWN: a later P2 sector-16 read must report completion status and the ISO9660 signature; success in an LV2 homebrew app is insufficient evidence for partition access.
 
-**PROVEN (P0B follow-up):** owner probe results, error decoding and source-backed unlock candidates: [P0B_PS2_MEDIA_READ.md](P0B_PS2_MEDIA_READ.md).
+**PROVEN (P0B follow-up):** owner probe results, error decoding and source-backed read-path candidates: [P0B_PS2_MEDIA_READ.md](P0B_PS2_MEDIA_READ.md).
 
 **PROVEN (P0D follow-up):** how the PHAT PS2 emulators read the disc from the drive at the LV1 level (direct LV1 91/170/171/172/174/176 + 245/246/248/249 forwarding, SCSI-style CDBs over 248, ISO9660/SYSTEM.CNF parser, no forwarding bridge), full detail with provenance markers: [P0D_PHAT_EMU_ANALYSIS.md](P0D_PHAT_EMU_ANALYSIS.md).

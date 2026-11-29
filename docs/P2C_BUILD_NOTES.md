@@ -65,9 +65,9 @@ The goal is to obtain a physically backed buffer of 4 KiB..64 KiB with a known L
 
 | Strategy | Description | Pros | Cons / Hazards | Safety Rank |
 | :--- | :--- | :--- | :--- | :---: |
-| **Strategy 1: Direct `0x1622c` (64 KiB)** | Call `0x1622c(16, 0x10000, 0)` directly bypassing the 1 MiB shim. | Native heap chunk. | (1) Fails if remaining heap is < 64 KiB. (2) Mutates `0x58(0x930f80)`, violating the store rule. (3) Panics at `0x111a7c` on failure. | **Rank 3 (High Risk)** |
+| **Strategy 1: Direct `0x1622c` (64 KiB)** | Call `0x1622c(16, 0x10000, 0)` directly instead of via the 1 MiB shim. | Native heap chunk. | (1) Fails if remaining heap is < 64 KiB. (2) Mutates `0x58(0x930f80)`, violating the store rule. (3) Panics at `0x111a7c` on failure. | **Rank 3 (High Risk)** |
 | **Strategy 2: HDD 1 MiB Buffer Reuse (`H+20` / `H+28`)** | Reuse stock 1 MiB HDD buffer at `H = 0x241C850` (`H+20` EA, `H+28` LPAR). | 100% physically backed, 1 MiB size, already DMA mapped. | (1) On console P2B H0 run: `rom_count = 1, hdd_found = 0` (HDD is not present/mounted on dev 3!). `H+28` may be NULL. (2) Taking mutex at `H+00` is fragile. | **Rank 2 (Medium)** |
-| **Strategy 3: Cobra Payload Area (`0x3940..0x46B0`)** | Use unused padding in code segment. | Zero heap impact. | Resides in executable text segment; not mapped in guest HPT as writable RAM; physical LPAR address cannot be registered for LV1 DMA. | **Rank 4 (Unviable)** |
+| **Strategy 3: Cobra code area (`0x3940..0x46B0`)** | Use unused padding in code segment. | Zero heap impact. | Resides in executable text segment; not mapped in guest HPT as writable RAM; physical LPAR address cannot be registered for LV1 DMA. | **Rank 4 (Unviable)** |
 | **Strategy 4: Native Allocator Pool (`0xB9848`)** | Allocate 4 KiB..64 KiB via `0xB9848(size, 3, 0)`. | Proven safe in P1C2/P2B; never touches heap block `0x930F80`; never panics. | Returns EA pointer (`0x80020000`); LPAR address must be derived from page table mapping `0x16790`. | **Rank 1 (Best Potential)** |
 
 ### Recommendation

@@ -8,11 +8,11 @@
 
 ## 1. Extraction and Integrity Validation
 
-**PROVEN (PC):** `CORE_OS_PACKAGE.pkg` from the official 4.93 OFW PUP (`C:\Users\remus\Downloads\PS3UPDAT.PUP`, SHA-256 `158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365`) was decrypted using the local key vault.
+**PROVEN (PC):** `CORE_OS_PACKAGE.pkg` from the official 4.93 OFW PUP (`C:\Users\remus\Downloads\PS3UPDAT.PUP`, SHA-256 `158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365`) was decrypted using the local key set.
 - `lv1.self` (SELF type 2, revision 0, version `0x0004009300000000`) decrypted cleanly.
 - All five section HMACs (including four load segments) were verified with full zero metadata padding.
 - Decrypted `lv1.elf` (4,130,048 bytes, SHA-256 `e8d0b532adf6ba6c6c1ea40a5c5b86407abe11ea7a3ab8624ca5b09d3e4c3d6b`, native TOC `0x35a038`) matches ELF program headers.
-- The embedded secure filesystem at `0x1f0000` (payload offset `0xe8`) was extracted into 8 modules:
+- The embedded secure filesystem at `0x1f0000` (offset `0xe8`) was extracted into 8 modules:
 
 | Module / Artifact | SHA-256 | Size (4.93) | Size (3.55) | Notes |
 |---|---|---:|---:|---|
@@ -40,7 +40,7 @@
 **PROVEN (PC):** In 4.93 `CORE_OS`, two dedicated isolated SPU modules (`iso`) exist specifically for the PS2 emulators:
 - `me_iso_for_ps2emu.self` (34,960 B, ELF header type `0x100`, app type `0x600`, app version `0x8290`): Media / Master Engine SPU isolated subsystem.
 - `sv_iso_for_ps2emu.self` (91,936 B, ELF header type `0x100`, app type `0x600`, app version `0x16120`): Supervisor SPU isolated subsystem.
-These modules run within hardware-isolated SPU local storage to provide tamper-resistant DRM authentication, cryptographic verification, and supervisory control for PS2 emulation partitions without exposing keys to host or guest PPU memory.
+These modules run within hardware-isolated SPU local storage to provide hardware-backed DRM authentication, cryptographic verification, and supervisory control for PS2 emulation partitions without exposing keys to host or guest PPU memory.
 
 ---
 
@@ -104,7 +104,7 @@ These modules run within hardware-isolated SPU local storage to provide tamper-r
 2. Checks initialized byte at `device_ptr + 0x1b5`. If uninitialized and caller is not PME, returns **`-6` (`LV1_NO_ENTRY`)**.
 3. Evaluates device type via virtual method `+0x128`:
    - For BDVD (`0x35e370`), `+0x128` is `0x27187c`, which executes `li r3, 5; blr` (returns 5).
-   - Because `5 != 0`, the restricted partition check (`alStack_30[0] != 0x1070...`) is **BYPASSED**.
+   - Because `5 != 0`, the restricted partition check (`alStack_30[0] != 0x1070...`) is **SKIPPED**.
 4. Acquires spinlock at `device_ptr + 0x9e8`:
    - Checks **Slot 0** (`0x9f0`) and **Slot 1** (`0xa30`).
    - If Slot 0 is free: claims Slot 0, sets active flag `+0xa00 = 1`, returns **`0` (`LV1_SUCCESS`)**.
@@ -132,7 +132,7 @@ Since `lv1_open_device` is non-fatal in LV1, the P1b console shutdown is explain
    In `sysmgr_ss`, `PS2_NE_LPAR` explicitly stubs out vtable method `+0xc0` (`0x8001dad8`), leaving the physical BD drive PCI interface unpowered/unclocked when running netemu. When `lv1_open_device(4, 2, 0)` is called, subsequent hardware bus access or interrupt assertion across an unpowered bridge generates an immediate Southbridge bus error / checkstop, causing Syscon to cut main power.
 2. **Unhandled Guest IRQ Delivery to Guest Panic Vector — High Likelihood (INFERRED):**
    `ps2_netemu`'s guest kernel configures interrupts exclusively for HDD (IRQ 0x12) and VUART 2. The optical drive uses interrupt line 2 (IRQ 9/10). In `ps2_emu`, an event port is explicitly wired to IRQ 9 with handler `0x222cc`. In `netemu`, no handler exists. If drive activation asserts an unhandled interrupt, netemu hits its guest kernel panic vector at `0xf58` (`li r3, 0x11f; li r11, 0xff; sc 1`), executing `lv1_panic(0x11f)` and powering off.
-3. **Cobra Stage2 Live CFW Interception — Moderate Likelihood (INFERRED):**
+3. **Cobra Stage2 Live CFW Hook — Moderate Likelihood (INFERRED):**
    When Cobra 8.x launches netemu for ISO/BIN.ENC playback, stage2 patches hypercall tables to redirect storage I/O. If Cobra hooks HV 170 or crashes upon unexpected physical drive access during emulated disc mode, stage2 could trigger an abort.
 4. **Immediate Close Race / DMA Teardown — Low Likelihood (INFERRED):**
    P1b executed `lv1_close_device` immediately upon `open_device` returning 0. Calling close on an optical device that just began power-up / spin-up could produce a controller stall.

@@ -51,7 +51,7 @@ prerequisite, not a sector read.
   `PASS_ALL_STORE_WORDS_MATCH_BOUNDED_IR_TRANSLATION`; only code slot + the three
   hooks changed; segment headers unchanged; SELF decrypt round-trip exact.
 - **Exclusive JVM PPC64 validation:** `status: PASS`, **194 cases**, 595 hook
-  native calls, 136 fresh-allocator calls, 622 trap intercepts, 0 real syscalls
+  native calls, 136 fresh-allocator calls, 622 trap catches, 0 real syscalls
   executed. Covered: actual lazy geometry + native 23D0/18 post-return fixtures,
   compiled startup/refresh/shutdown normal-return control, allocation matrix
   (0x1032/0x9032 × EA 0x80000000/0xc0000000), all 26 fixed-bank admission

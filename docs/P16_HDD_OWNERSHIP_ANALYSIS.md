@@ -34,12 +34,12 @@ UFS lock word. Its instructions:
 Thus return **0 means acquired**. A nonzero return means another owner held
 the lock. It is not a conventional compare-and-swap that leaves memory
 unchanged on failure: even a failed attempt increments the word. The native
-caller does **not** unlock on that failed path; the existing owner eventually
+caller does **not** complete on that failed path; the existing owner eventually
 resets the lock to zero. Clearing it after a failed acquisition would release
 somebody else's lock.
 
 This helper contains no wait/retry loop. Its ABI uses the native stock TOC
-`0x751280`; a payload must enter through its normal stock trampoline convention.
+`0x751280`; the added code must enter through its normal stock trampoline convention.
 
 ### Native unlock: `0x1EC61C`
 
@@ -147,7 +147,7 @@ Run the actual compiled PPC native try-lock/unlock, including:
 - completed equal nonzero tags permit one owned flush;
 - mismatched tags, -1 sentinel, disabled/error state prevent flush and still
   release an acquired lock;
-- no public UFS call executes while the payload owns the outer flush lock;
+- no public UFS call executes while the added code owns the outer flush lock;
 - every error path preserves lock ownership and bounded summary retries.
 
 Stock standalone flush still waits for a hardware completion event without a

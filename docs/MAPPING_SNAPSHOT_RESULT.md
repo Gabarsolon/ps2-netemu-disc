@@ -11,7 +11,7 @@ No physical-sector command or allocation was added by this control.
 | Pool LPAR base P | `0x03B00000` |
 | Pool CPU EA base E | `0x80000000` |
 | Published native E | `0x80000000` |
-| Allocator payload base / initialized sentinel | `0x80020000` |
+| Allocator added-code base / initialized sentinel | `0x80020000` |
 | First bank head | `0x2446598` |
 | First bank next / growth marker | 0 / 0 |
 | CDVD EA / size / LPAR | `0x84000000` / `0x100000` / `0x500002C00000` |

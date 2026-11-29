@@ -7,7 +7,7 @@ A durable in-place HDD debug log written by our patched `ps2_netemu` directly to
 
 **Recommended Minimal Design:**
 1. **Placeholder file**: 64 KiB (65,536 bytes) at `/tmp/netemu_log.bin` (which corresponds to `/dev_hdd0/tmp/netemu_log.bin` in GameOS / FTP), zero-filled by the owner before testing.
-2. **Aligned sector writes**: 512 bytes per write transaction. Sector 0 (offset `0x0000`) is the header record; Sectors 1..127 (offsets `0x0200`..`0xFE00`) are 512-byte log records. This guarantees that every write completely covers a single sector, completely bypassing partial-sector read-modify-write scratch buffers.
+2. **Aligned sector writes**: 512 bytes per write transaction. Sector 0 (offset `0x0000`) is the header record; Sectors 1..127 (offsets `0x0200`..`0xFE00`) are 512-byte log records. This guarantees that every write completely covers a single sector, completely avoiding partial-sector read-modify-write scratch buffers.
 3. **Write-Through Flush**: After each record is written into cache via stock `raw_write` (`0x1ed458`), immediately call the stock standalone flush routine **`hdd_cache_flush` (`0x12cc98`)**. This forces dirty cache blocks to disk via LV1 storage write (HV 246) and waits synchronously for guest event `0x2000`, making the record durable on physical disk in ~2 to 8 ms.
 4. **Execution context & Safety Preconditions**: Invoke only from the menu hook thread (`0x270FFC` / `0x270C24`) or controlled initialization checkpoints when the HDD driver singleton `H = 0x241c850` is idle (`H+0x48 == 0`, `H+0x38 == 0`, `H+0x40 == 0`). If any busy flag or driver error is detected, fail-open immediately without calling write or flush.
 5. **Lifecycle**: Open -> Write -> Flush -> Close per transaction. This prevents holding one of the emulator's 8 file slots permanently, eliminating the risk of slot exhaustion.
@@ -264,7 +264,7 @@ There are two distinct concurrency levels in the netemu storage stack:
 
 ### 3.3 Minimum Safe Preconditions (Guard Check)
 
-Before executing any log write or flush, our payload must evaluate the following guard in assembly / C:
+Before executing any log write or flush, our added code must evaluate the following guard in assembly / C:
 
 ```c
 static inline bool is_hdd_log_safe(void) {
@@ -386,7 +386,7 @@ int netemu_log_write(uint32_t tag, const char *msg) {
 
 ### 4.3 Native Helper Trampolines
 
-Calling stock functions from our payload in the code slot (`0x4800..0x7FF0`) must use `bl` trampolines following standard PPC64 ELF ABI discipline (saving LR, CR, and setting up stack frame):
+Calling stock functions from our added code in the code slot (`0x4800..0x7FF0`) must use `bl` trampolines following standard PPC64 ELF ABI discipline (saving LR, CR, and setting up stack frame):
 
 ```assembly
 # Trampoline definitions in our payload:

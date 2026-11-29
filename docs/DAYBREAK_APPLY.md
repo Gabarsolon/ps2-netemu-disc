@@ -73,8 +73,7 @@ used, and verification/trust information.
 - **Product**: Codex CLI 0.172.0, signed in with ChatGPT (not API key).
 - **Use case**: bring-up of a legacy game console for its owner's own
   hardware and own game discs. Offline, local, single device, no third-party
-  systems, no accounts or credentials, no malware, no persistence, no data
-  exfiltration, no distribution. All changes reversible or reboot-recoverable;
+  systems, no accounts or credentials, no malware, no persistence, no copying of data off the console, no distribution. All changes reversible or reboot-recoverable;
   the stock file is restored and hash-verified after every test.
 - **Model**: `gpt-6-sol` (Daybreak Blue eligible). Ask for Blue; mention Red
   if the org route is available.

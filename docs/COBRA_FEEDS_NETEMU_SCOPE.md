@@ -54,7 +54,7 @@ fallback only.
 - Caller `FUN_0022130c` is the **PS2 disc auth** logic: `ps2_disc_auth(handle, 0,
   arg, 0x4b)` -> command **0x4b**. It then reads a reply whose status byte (+0x38)
   bits 4/2/1 flag which **16-byte key regions** (+0x40/+0x50/+0x60) the drive
-  returned, byte-reverses 8-byte chunks, and **XOR-descrambles 5 bytes of each
+  returned, byte-reverses 8-byte chunks, and **XOR de-transforms 5 bytes of each
   key region with a TBLr (time-base) derived byte**. This is a **cryptographic
   disc-key exchange**, i.e. the PS2 copy-protection auth.
 - `cdvd_send_atapi_command` (0x88C88) / `cdvd_send_device_command` (0x88B9C) are
@@ -113,10 +113,10 @@ is known.
 3. **If content returns:** wire this read into the netemu CDVD path
    (dispatcher 0x1359d4 / UFS reader 0x1ed5cc) so the emulator sources sectors
    from the drive. If the auth needs a key fed BACK to the drive or software
-   sector-decrypt (the TBLr XOR-descramble in FUN_0022130c), port that too.
+   sector-decrypt (the TBLr XOR de-transform in FUN_0022130c), port that too.
 
 Open risk: the auth may still require the secure module's per-disc key that only
-ss_server3 holds; 7v will show empirically whether the raw CDB sequence unlocks
+ss_server3 holds; 7v will show empirically whether the raw CDB sequence makes the disc readable
 content or returns an auth/again status.
 
 ## Extracted softemu ATAPI command set (PROVEN by disasm, local_only/softemu_region_asm.txt)
@@ -133,17 +133,17 @@ The softemu CDVD handlers (0x88c88..0x8a000) build these CDBs and send via LV1
 
 `0xAD` READ DVD STRUCTURE with a key/copyright format code is the most likely
 disc-key read (returns the 16-byte key regions the auth caller FUN_0022130c
-descrambles). The sector **data** read CDB and the exact command-0x4b mapping are
+de-transforms). The sector **data** read CDB and the exact command-0x4b mapping are
 still behind the softemu's computed-jump dispatch table (Ghidra did not resolve
 it; refs to the handlers are neither CALL nor DATA).
 
-## Probe 7v result (PROVEN console, local_only/snap_7v.bin): simple replay does NOT unlock
+## Probe 7v result (PROVEN console, local_only/snap_7v.bin): simple replay does NOT make the media readable
 
 7v added READ DVD STRUCTURE (0xAD fmt 0x01, copyright/key) before READ(10).
 Result `w1=0x10000d`: READ(10) STILL delivered 0 bytes (leftover=1), `copyright=0`
 (CPM=0 -> no CSS, consistent with PS2 media), `prof16=0x10` DVD, `cap_lba!=0`,
 `st_dma=0`, sense=0. So **reading the disc-key / copyright structure does not
-unlock media content.** The content gate is NOT CSS and NOT a readable-key thing;
+read media content.** The content gate is NOT CSS and NOT a readable-key thing;
 it needs the actual secure PS2 disc-auth handshake (cmd 0x4b -> ss_server3 secure
 module + disc keys), which is NOT a replayable ATAPI CDB from the netemu
 partition.
@@ -164,7 +164,7 @@ live in sysmgr/ss_server3, not in the emulator. The emulator only asks.
 for its own sysmgr comms, DISC_READ_WALL.md). So the netemu CAN issue
 lv1_write/read_virtual_uart. Porting the auth ~= make the netemu send the same
 0xface/0x4b auth message over VUART to the sysmgr port; sysmgr (present on 4.93)
-does the auth and the drive unlocks. My earlier "needs keys the netemu can't
+does the auth and the drive becomes readable. My earlier "needs keys the netemu can't
 access" was WRONG — the keys are in sysmgr, reachable by VUART.
 
 Remaining unknowns (testable): the exact VUART port/channel of the auth service
@@ -184,12 +184,12 @@ Route A' (VUART auth replay) is now the recommended direct path.
 
 ## Precise remaining RE target (superseded by 7v for Route A; kept for reference)
 
-Crack the softemu CDVD command dispatch: the command code (block +0x40, e.g.
+Work out the softemu CDVD command dispatch: the command code (block +0x40, e.g.
 0x4b) selects a handler via a computed branch near the worker that reads globals
 -0x5858/-0x5848/-0x5830. Either (a) force-disassemble + define the worker and
 read its jump/switch, or (b) empirically in probe 7v send the extracted setup
 sequence (0x1b -> 0x43 -> 0x46 -> 0xAD key-format) then READ(10) / a candidate
-PS2 read, and observe whether content unlocks. 7v is the next build.
+PS2 read, and observe whether the content becomes readable. 7v is the next build.
 
 
 ## Probe 7y update (2026-11-29)

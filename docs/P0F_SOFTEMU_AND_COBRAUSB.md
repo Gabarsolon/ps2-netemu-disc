@@ -14,7 +14,7 @@ Labels: PROVEN / INFERRED / CLAIMED / UNKNOWN.
 - `USB/ps2emu/include/ps2emu/symbols.h` lists symbols for PS2HWEMU, PS2GXEMU and PS2SOFTEMU (firmware 3.41 / 3.55 ...). For SOFTEMU (3.41): `cdvd_send_atapi_command_symbol 0x88C88`, `cdvd_send_device_command_symbol 0x88B9C`, `ps2_disc_auth_symbol 0x8B2BC`, UFS read/open/close/fstat, TOC `0x5C8C00`. GXEMU has the same family plus `cdvd_read_symbol`. The netemu has none of the ATAPI/device-command/disc-auth symbols (agy report, CLAIMED; consistent with our static work).
 - `USB/ps2emu/include/ps2emu/cdvd.h`: media type codes `0xFF70` PS3 DVD, `0xFF71` PS3 BD, `0xFF60` PS2 CD, `0xFF61` PS2 DVD, `0xFF50` PSX CD (the values our probe saw: PS3 BD disc profile `FF71`); `STORAGE_COMMAND_ATAPI 0x01`, `GET_DEVICE_SIZE 0x10`, `GET_DEVICE_TYPE 0x11`.
 - `USB/lv1/src/stor.c`: the LV1 storage wrapper uses `STOR_BUS_ID 4` and the device id as `dev` index (`bus 4`, `dev <id>`), reads `blk_size` from the repository, maps a DMA region and calls `lv1_storage_read` + `lv1_storage_check_async_status`, without calling `open_device` in that wrapper. Consistent with our repository finding (storage bus index 4, ids equal indexes).
-- `USB/ps2emu_stage1.5/loader/` has Makefiles and loader keys for `gxemu`, `hwemu` and `softemu`: Cobra's way of loading payloads into the PS2 emulator files (same idea as our build).
+- `USB/ps2emu_stage1.5/loader/` has Makefiles and loader keys for `gxemu`, `hwemu` and `softemu`: Cobra's way of loading its modules into the PS2 emulator files (same idea as our build).
 - Every ps2 emulator including softemu has a `ps2_disc_auth` function: the emulator itself authenticates the disc (INFERRED from the symbol).
 
 ## vLaunchSELF (psx-place resource, CLAIMED from the pasted page)

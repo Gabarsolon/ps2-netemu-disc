@@ -47,7 +47,7 @@
        - Expected: `AUTH: READ=112 POLLS=<cnt> WR=112`
      - **Row 3**: Sector 16 Buffer Classification & Residual Pattern
        - Format: `PIO16: <class> A5=<cnt> POLLS=<cnt>`
-       - If unlocked: `PIO16: DATA_OK A5=0 POLLS=<cnt>`
+       - If the media is readable: `PIO16: DATA_OK A5=0 POLLS=<cnt>`
        - If still gated: `PIO16: UNCHANGED A5=2048 POLLS=<cnt>`
      - **Row 4**: Hypercall Counts & Log Telemetry
        - Format: `HC=<total_hc> LOG=<recs> SKIP=<skip> TMO=0x<tmo>`
@@ -102,7 +102,7 @@ Variant W2 implements the preparatory ATAPI sequence reverse engineered from `ss
 ### Key Request Packet Fields (HV 163)
 - `+0x00`: `0x0000FACE` (Header magic)
 - `+0x04`: `0x00005000` (Storage authentication service)
-- `+0x08`: `0x00000060` (Payload length = 96 bytes)
+- `+0x08`: `0x00000060` (Body length = 96 bytes)
 - `+0x0C`: `0x00000060` (Length echo)
 - `+0x10`: `0x0000000000005005` (PS2 optical disc authenticate opcode)
 - `+0x18`: `0x0000000000005000` (Service echo)

@@ -129,7 +129,7 @@ Evidence from stock.elf + P0D:
 **Correction:** Component A/B and C were not the blocker for the OPEN. The real
 requirement is to issue the LV1 call the way the netemu/PHAT code does: with the
 correct LPAR-state-switch wrapper (and likely the netemu's forwarding path), not
-a bare `sc 1`. A bare injected hypercall at owned_startup is mis-issued.
+a bare `sc 1`. A bare hypercall issued directly at owned_startup is mis-issued.
 
 **Next (offline, before any more console tests):** reverse-engineer the netemu's
 own LV1-call wrapper (its equivalent of PHAT `bl 0x2f38 ... sc1 ... mtmsrd`), or

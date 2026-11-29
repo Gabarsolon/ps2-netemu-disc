@@ -172,7 +172,7 @@ cdvd_driver / cdvd_ee_driver / cdvdman Init / " No cdvd driver \n"
 **What netemu already has that phat does not use:** the guest→HV forwarded-sc bridge (163 sites, passing detected numbers through) — netemu is the right one to carry a "disc driver" because it already speaks to the PS2 side; only the drive-leg (`bdvd`) needs to be added.
 
 **Risks / missing information (UNKNOWN, ordered by how much they block):**
-- UNKNOWN: the CECH-25xx slim's drive must actually return PS2 sectors (`P0B` measured `8001002F`/`8001002B`; mmCM pre-unlock workaround `P0C`). This is the true blocker; phat analysis ≠ slim-free pass.
+- UNKNOWN: the CECH-25xx slim's drive must actually return PS2 sectors (`P0B` measured `8001002F`/`8001002B`; mmCM pre-read workaround `P0C`). This is the true blocker; phat analysis ≠ slim-free pass.
 - UNKNOWN: exact LV1 semantics of undocumented 178/179 (netemu never uses 178/179 for the HDD read path itself — it uses them in the flash-scanner pairing with `d954`; the same code shape exists in phat for bus 5).
 - UNKNOWN: PCI-level "port" / hidden state needed by the drive besides 248 (mechacon writes for "PS2 mode"?). Phat's § 3 shows *no* mechacon write beyond 245/246/248/249 — but phat's drive is a different hardware unit than the slim's (CECH-25xx), so it may legitimately need extra setup netemu's own driver would also cover (`P0B`).
 - UNKNOWN: `region 0` numbering and the exact `map` step for the drive (phat: `174` alloc + `176` map into `region 0` is specific to each LV1 dev; netemu's flash map helpers are a known-good template).

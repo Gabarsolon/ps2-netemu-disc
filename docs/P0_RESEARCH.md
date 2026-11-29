@@ -64,7 +64,7 @@ Research date: 2026-10-31. Labels follow `NETEMU_KNOWLEDGE.md`: **PROVEN** requi
 
 **INFERRED:** webMAN's BD-info implementation supplies another public ATAPI packet/block example. This is useful for the probe ABI, but a successful build is not a runtime validation. [webMAN MOD, scsi_info.h](https://raw.githubusercontent.com/aldostools/webMAN-MOD/master/include/feat/scsi_info.h)
 
-**CLAIMED / relevance limit:** ps3-disc-dumper is a **PC** utility requiring a compatible Blu-ray drive and matching PS3 decryption key. Its requirements concern PS3 Blu-ray dumps and cannot establish PS2 read policy on a PS3 slim, or provide the netemu partition's device IDs. No decryption keys, game dumps or dumper executable were downloaded. [13xforever, ps3-disc-dumper](https://github.com/13xforever/ps3-disc-dumper)
+**CLAIMED / relevance limit:** ps3-disc-dumper is a **PC** utility requiring a compatible Blu-ray drive and matching PS3 decryption key. Its requirements concern PS3 Blu-ray dumps and cannot establish PS2 read policy on a PS3 slim, or provide the netemu partition's device IDs. No disc keys, game dumps or dumper executable were downloaded. [13xforever, ps3-disc-dumper](https://github.com/13xforever/ps3-disc-dumper)
 
 ## webMAN/Cobra launch chain and stub requirements
 
@@ -84,4 +84,4 @@ Research date: 2026-10-31. Labels follow `NETEMU_KNOWLEDGE.md`: **PROVEN** requi
 
 **PROVEN:** `PS2_Emulation`, `HV_Syscall_Reference`, `Hypervisor_Reverse_Engineering`, the cited Linux sources, Cobra storage source, webMAN sources and the named PSX-Place reports were readable through web tools. `LV1_Functions`, `PS2_Netemu`, some guessed storage pages and several GitHub directory/history endpoints were unavailable; no content is attributed to those unread pages. Direct shell downloads were connection-blocked. Raw `master` URLs are mutable; no exact upstream commit pin was established. Retrieval date and function names above identify what was inspected. No public source was executed and no hardware behavior was verified during research.
 
-**PROVEN (P0B follow-up):** owner probe results, error decoding and source-backed unlock candidates: [P0B_PS2_MEDIA_READ.md](P0B_PS2_MEDIA_READ.md).
+**PROVEN (P0B follow-up):** owner probe results, error decoding and source-backed read-path candidates: [P0B_PS2_MEDIA_READ.md](P0B_PS2_MEDIA_READ.md).

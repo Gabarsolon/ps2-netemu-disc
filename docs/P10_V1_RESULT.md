@@ -13,7 +13,7 @@ Build: `ps2_netemu_p10_V1.self` (sha256 834a4e53...2bee). PS2 DVD (Test Drive Un
 
 - That a 0x5005 request would be accepted from this partition (rc 0 on a zero-length write only shows the port accepts calls; the secure service may still reject the caller or ignore it).
 - What param 3 = 0x1000 on port 10 means (port 2 = 0x800); not decoded.
-- That authentication would unlock READ(10) data. This remains the leading hypothesis (INFERRED), not tested.
+- That authentication would make READ(10) data readable. This remains the leading hypothesis (INFERRED), not tested.
 - The request layout comes from agy's static decode of softemu (INFERRED, not independently re-derived by the orchestrator).
 
 ## Next (needs owner decision)

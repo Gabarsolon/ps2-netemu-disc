@@ -52,6 +52,6 @@ For each variant `S<n>` (`S0`, `S1`, `S2`, `S3`):
 
 ## Safety & Recovery Guarantees
 
-1. **Immediate Halt on Timeout**: If any async poll operation reaches 200,000 iterations or ~2.0 seconds timebase, a `TAG_TMO` record is immediately written and all subsequent hypercalls are bypassed. Unmap, free, and close are NOT called to prevent corrupting hypervisor state while DMA may be pending.
+1. **Immediate Halt on Timeout**: If any async poll operation reaches 200,000 iterations or ~2.0 seconds timebase, a `TAG_TMO` record is immediately written and all subsequent hypercalls are skipped. Unmap, free, and close are NOT called to prevent corrupting hypervisor state while DMA may be pending.
 2. **Fail-Open Concurrency**: Write-ahead log records are only written when the stock HDD driver state is completely idle (`H->status == 1`). If the stock netemu HDD driver is busy, records are safely skipped (`log_records_skipped` incremented) without blocking game execution.
 3. **Read-Only Operation**: Probe issues strictly non-destructive read commands (0x00, 0x12, 0x25, 0x03, HV 245 read). No writes (no 246, no write CDBs), no tray eject/load commands, and no secure UART commands are executed.

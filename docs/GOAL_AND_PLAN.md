@@ -13,7 +13,7 @@ Success levels:
 
 ## Starting point (what the Buzz! Bridge work gives us, all PROVEN)
 
-- We can patch, rebuild, sign, install and restore `ps2_netemu.self`, and test on the real console with label diagnostics (`docs/NETEMU_KNOWLEDGE.md`).
+- We can rebuild, re-sign, install and restore `ps2_netemu.self`, and test on the real console with label diagnostics (`docs/NETEMU_KNOWLEDGE.md`).
 - The emulator reads images through a small file layer that we have already hooked (`open` / `stat` / `read` returning 2048-byte sector data). A disc backend can sit exactly there.
 - It has its own storage stack (a UFS reader for the HDD) that works without the normal PS3 OS. What the disc needs from that stack is the open question.
 

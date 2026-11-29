@@ -25,7 +25,7 @@
    - Press the **PS Button** once to open the in-game menu (evaluates the glance display hook).
    - Observe the on-screen glance display:
      - **Row 0**: Overall Status
-       - Expected: `P10-V1 PIO16: UNCHANGED` (if auth gating withholds data) or `P10-V1 PIO16: DATA_OK PVD: CD001` (if unlocked)
+       - Expected: `P10-V1 PIO16: UNCHANGED` (if auth gating withholds data) or `P10-V1 PIO16: DATA_OK PVD: CD001` (if the media is readable)
      - **Row 6**: VUART Probe Return Codes
        - Expected: `VUART: P2=0 P10=<rc> R0=<rc> W0=<rc>`
        - If Port 10 is unbound in LV1: `VUART: P2=0 P10=-6 R0=-6 W0=-6` (`LV1_NO_ENTRY`)

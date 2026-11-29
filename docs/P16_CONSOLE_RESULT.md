@@ -96,7 +96,7 @@ Artifacts: `local_only/p16_run_20261109_105836/`.
 - The summary again recovered UFS-lock mask `0x40` on attempt 2.
 - After the normal quit sequence and XMB return, the helper was already stock.
   The guarded revert therefore performed no write. Both prior branch targets
-  also read stock. No auth marker or bypass remains active in the checked RAM.
+  also read stock. No auth marker or branch change remains active in the checked RAM.
 
 **UNKNOWN:** whether the negative marker result is due to service-instance or
 mapping differences, reload timing, instruction-cache visibility, or another
@@ -137,7 +137,7 @@ The HTTP syscall syntax is documented by the
 [webMAN maintainer](https://github.com/aldostools/webMAN-MOD/wiki/Web-Commands).
 
 **PROVEN:** the GameOS service image at the expected physical mapping executed
-an injected marker. This is stronger than a data read-back alone.
+an added marker. This is stronger than a data read-back alone.
 **UNKNOWN:** the relationship to the emulator's service instance, reload point,
 and instruction visibility at its different helper entry. This control does
 not turn the earlier guest marker's absence into proof of any one cause.
@@ -147,7 +147,7 @@ not turn the earlier guest marker's absence into proof of any one cause.
 Keep the successful logger build. With the GameOS positive control established,
 identify precisely which service instance/mapping handles the netemu VUART
 request and whether a same-helper comparison is feasible. Continue from primary ABI and
-launch-path evidence; neither another blind bypass nor a flash-resident service
+launch-path evidence; neither another untested change nor a flash-resident service
 change is justified by these two results.
 See [P16_SERVICE_CONTEXT.md](P16_SERVICE_CONTEXT.md) for the caller-scoped
 endpoint lookup and the limits of the GameOS syscall interface.

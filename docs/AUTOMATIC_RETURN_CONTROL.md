@@ -14,7 +14,7 @@ button input is still unproven. See [the Bluetooth notes](PS3_BLUETOOTH_WAKE.md)
 Text sources live in `experiments/netemu_autoreturn/`; Sony-derived artifacts,
 logs and captures stay private in `local_only/autoreturn/`.
 
-The payload forwards the original eight arguments to native host-pad refresh
+The added code forwards the original eight arguments to native host-pad refresh
 `0xBC168` and preserves its return. Its added callback performs only bounded
 memory checks and a clock read. After at least 20 seconds and 100 subsequent
 callbacks, known UI/backend pointers, an unchanged exit reason, and the existing
@@ -23,7 +23,7 @@ HDD idle predicate permit a single write of reason `2` to the stock byte
 
 **INFERRED:** the observed return followed that reason-byte path. No live
 mailbox capture established the precise request time. This test does not prove
-that bypassing the UI's preparatory actions is safe in every emulator state.
+that skipping the UI's preparatory actions is safe in every emulator state.
 It is an experimental control, not a general exit API or a recovery watchdog.
 
 All added persistent stores are limited to mailbox `0x930F20..0x930F80` and
@@ -37,7 +37,7 @@ commands, new device ownership, or forced-shutdown calls are included.
   refresh and clock were modeled in these cases.
 - **PROVEN offline, actual native body:** a separate stock/patched comparison
   executed the disabled-provider native refresh body. Its return and native
-  writes matched, and the added payload remained inert with UI uninitialized.
+  writes matched, and the added code remained inert with UI uninitialized.
 - **PROVEN offline:** compile/store audits and exact SELF decrypt round-trip.
 - **PROVEN on console:** one carrier launch, network offline during PS2 mode,
   then GameOS FTP returned at about 75 seconds. Direct PS3 HDMI capture showed

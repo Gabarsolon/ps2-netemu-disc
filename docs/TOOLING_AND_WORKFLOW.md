@@ -18,7 +18,7 @@ How a change goes from idea to a console test. Proven in the Buzz! Bridge work; 
   - the CDVD emulation: callers of `0x3CFC`/`0x3960`/`0x39B0` and what they do with the returned size.
 - Write findings to `docs/` immediately, labeled PROVEN / INFERRED / UNKNOWN.
 
-## Build (when there is a payload)
+## Build (when there is added code)
 
 - Copy `reference/buzz-netemu-build/{build.py,make_package.py,ppcasm.py,selfdec.py,resign_self_installed.py}` into a new `netemu/` dir; adapt the config (hook list, code slot, labels). Do not edit the reference copies.
 - Compile with LLVM (flags in `AGENTS.md`), link into the code slot, patch entry points, repack the SELF. Output goes to `local_only/` (never git).
@@ -47,7 +47,7 @@ One basic pass, then hand over. Give the owner the exact steps and what to send 
 
 ## Delegation
 
-- **Codex** for long builds/analysis: self-contained prompt file (see `reference/codex_prompt_example.txt`), `codex exec` as a tracked background task, no dangerous bypass, skip updates, no Monitor watchers; check `codex_*.jsonl` for "usage limit".
+- **Codex** for long builds/analysis: self-contained prompt file (see `reference/codex_prompt_example.txt`), `codex exec` as a tracked background task, no sandbox disabling, skip updates, no Monitor watchers; check `codex_*.jsonl` for "usage limit".
 - **agy** for web research (psx-place, psdevwiki, Linux ps3rom, webMAN source): `agyp gabar -p "<prompt>" --dangerously-skip-permissions --add-dir <dir>` (only because the owner said so), output to a REPORT.md; verify claims before relying on them.
 - Never kill their processes; ask the owner to close windows.
 

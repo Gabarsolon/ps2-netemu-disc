@@ -42,11 +42,10 @@ BINARIES:
   handler at 0x222cc). Use for comparison only.
 
 THE PROVEN BUILD PIPELINE you must extend (study it, do not rebuild here):
-- experiments/netemu_firmware_probe1/  : build.py injects small trampolines + LV1
+- experiments/netemu_firmware_probe1/  : build.py adds small trampolines + LV1
   hypercall wrapper stubs at free VAs (0x4b00, 0x4c60 lv1_open_device, 0x4ca0
   lv1_close_device: `li r11,N; sc 1` with a 128-byte frame saving LR/CTR/CR across
-  the sc 1), hooks owned_startup, and writes the patched ELF. src/owned.c is the C
-  payload. validate_pc.py emulates the result in pyghidra and asserts every store /
+  the sc 1), hooks owned_startup, and writes the patched ELF. src/owned.c is our C code. validate_pc.py emulates the result in pyghidra and asserts every store /
   trap / sc 1. README.md explains it. This is how Component C will ship.
 
 YOUR DELIVERABLE (write to local_only/component_c_design.md, English, concise, every

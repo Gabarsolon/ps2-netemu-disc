@@ -35,7 +35,7 @@
        - If read times out: `P11-W1 AUTH: TIMEOUT ST=0x00000000 FL=0x00000000`
        - If short reply: `P11-W1 AUTH: SHORT ...`
      - **Row 1**: Sector 16 PIO Buffer Classification & PVD Detection
-       - If authentication unlocked media: `P11-W1 PIO16: DATA_OK PVD: CD001`
+       - If authentication made the media readable: `P11-W1 PIO16: DATA_OK PVD: CD001`
        - If media read remains gated: `P11-W1 PIO16: UNCHANGED`
      - **Row 2**: Auth Transfer Metrics
        - Expected: `AUTH BYTES=112 POLLS=<cnt> WR=112`
@@ -88,7 +88,7 @@ Variant W1 executes the full storage setup, guards, authentication command dispa
 ### Key Request Packet Fields (HV 163)
 - `+0x00`: `0x0000FACE` (Header magic)
 - `+0x04`: `0x00005000` (Storage authentication service)
-- `+0x08`: `0x00000060` (Payload length = 96 bytes)
+- `+0x08`: `0x00000060` (Body length = 96 bytes)
 - `+0x0C`: `0x00000060` (Length echo)
 - `+0x10`: `0x0000000000005005` (PS2 optical disc authenticate opcode)
 - `+0x18`: `0x0000000000005000` (Service echo)
@@ -155,7 +155,7 @@ When `local_only/p11/netemu_log_W1.bin` is retrieved, verify:
    - `prefill_buffer(reply_ea + 0x40, 0x30, 0x00)` executed immediately upon receiving reply.
    - Verified in PC emulation: WAL log contains 0 session key bytes; reply buffer in memory is completely zeroed out.
 2. **Bounds & Audits**:
-   - Payload slot: `0x4800 .. 0x7F30` (14,128 / 14,320 bytes, 192 bytes free margin).
+   - Added-code slot: `0x4800 .. 0x7F30` (14,128 / 14,320 bytes, 192 bytes free margin).
    - Provenance audit: `audit_ir.py` PASSED (only stack, mailbox `[0x930F20, 0x930F80)`, arena, and validated CDVD buffer).
    - Independent audit: `tools/p1a_audit.py` PASSED (exactly 1 `sc` instruction in changed executable ranges at `0x4858`).
    - SELF verification: `selfdec.py` round-trip decrypted ELF matches patched ELF byte-for-byte.

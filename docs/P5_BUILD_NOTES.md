@@ -178,7 +178,7 @@ For each candidate:
 | **Repacked SELF** | `local_only/p5/ps2_netemu_p5_Q1.self` | 2,527,968 B | `f9e8080f08d88cca79629e13cb882c44e58f5d1e77f0535d0fbc60e9d5652afd` |
 | **Roundtrip ELF** | `local_only/p5/roundtrip_Q1.elf` | 10,901,288 B | `8dd796e8644b767c9e230cba88bef6c5615f7f15a5d345617be3448385b34427` |
 
-- **Payload Code Size**: 7,416 bytes (0x4800..0x64f8)
+- **Added-Code Size**: 7,416 bytes (0x4800..0x64f8)
 - **Code Slot Capacity**: 14,320 bytes (0x4800..0x8000)
 - **Slot Utilization**: **51.8%** (6,904 bytes headroom remaining)
 - **SELF Encryption / HMAC**: 100% byte-for-byte exact round-trip match verified with `selfdec.py`.
@@ -191,7 +191,7 @@ For each candidate:
 - Command: `python tools/p1a_audit.py local_only/stock.elf local_only/p5/ps2_netemu_p5_Q1.elf`
 - **Result**: `sc instructions in changed/added executable ranges: [(18520, 0)]`
 - Address `18520 = 0x4858` (`lv1_hcall` generic wrapper).
-- **Zero other `sc` instructions** present in the payload or modified ranges.
+- **Zero other `sc` instructions** present in the added code or modified ranges.
 
 ### 8.2 IR Pointer Provenance & Store Bounds Audit
 - LLVM IR audit (`netemu_p5/audit_ir.py`):

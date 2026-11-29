@@ -30,7 +30,7 @@ Disassembly and decompilation of `ps2_softemu.elf`, cross-checked with `ps2_gxem
   |---|---|---|---|
   | `+0x00` | Big-Endian 32-bit | `0x0000FACE` | Magic Header Word |
   | `+0x04` | Big-Endian 32-bit | `0x00005000` | Secure Service ID (Storage Authentication) |
-  | `+0x08` | Big-Endian 32-bit | `0x00000060` | Payload Length (96 bytes) |
+  | `+0x08` | Big-Endian 32-bit | `0x00000060` | Body Length (96 bytes) |
   | `+0x0C` | Big-Endian 32-bit | `0x00000060` | Length Echo |
   | `+0x10` | Big-Endian 64-bit | `0x0000000000005005` | Opcode (PS2 Optical Disc Authenticate) |
   | `+0x18` | Big-Endian 64-bit | `0x0000000000005000` | Service Echo |
@@ -153,7 +153,7 @@ Variant W1 implements the complete disc authentication flow under strict guards 
    - Populates exactly 0x70 bytes:
      - `+0x00`: `0x0000FACE` (32-bit BE magic)
      - `+0x04`: `0x00005000` (32-bit BE secure service)
-     - `+0x08`: `0x00000060` (32-bit BE payload length)
+     - `+0x08`: `0x00000060` (32-bit BE body length)
      - `+0x0C`: `0x00000060` (32-bit BE length echo)
      - `+0x10`: `0x0000000000005005` (64-bit BE opcode)
      - `+0x18`: `0x0000000000005000` (64-bit BE service echo)
@@ -334,7 +334,7 @@ Decompilation of `ss_server1.elf` (via PyGhidra):
 - Decompilation of `ps2_softemu.elf` (`0x8B2BC` and `0x22130C`) compared with `netemu_p11/src/probe.c`:
   - Magic header `+0x00`: `0x0000FACE` (Identical)
   - Service `+0x04`: `0x00005000` (Identical)
-  - Payload length `+0x08`: `0x00000060` (Identical)
+  - Body length `+0x08`: `0x00000060` (Identical)
   - Length echo `+0x0C`: `0x00000060` (Identical)
   - Opcode `+0x10`: `0x0000000000005005` (Identical)
   - Service echo `+0x18`: `0x0000000000005000` (Identical)
@@ -494,7 +494,7 @@ Static decompilation and assembly tracing of `ss_server1.elf` (4.93 and 3.55) es
 #### (b) Exact Profile Query Command (`_opd_FUN_80024e30` & `_opd_FUN_80025478`) [PROVEN]
 - `_opd_FUN_80020638` queries the drive profile via `_opd_FUN_80024e30`.
 - Target Device: `/dev/rbd0` (string at `0x80052e20`, initialized into context by `_opd_FUN_80024cb8`).
-- Packet Format: 40-byte (`0x28`) IOCTL request header + 4-byte payload buffer:
+- Packet Format: 40-byte (`0x28`) IOCTL request header + 4-byte body buffer:
   | Offset | Field | Value | Meaning |
   |---|---|---|---|
   | `+0x00..+0x05` | 6 Bytes | `0x00` * 6 | Reserved / Zeroes |
@@ -504,7 +504,7 @@ Static decompilation and assembly tracing of `ss_server1.elf` (4.93 and 3.55) es
   | `+0x18` | Big-Endian 32-bit | `0x00000000` | Argument 1 |
   | `+0x1C` | Big-Endian 32-bit | `0x00000000` | Argument 2 |
   | `+0x20` | Big-Endian 32-bit | `0x80000000` | Flags (`INBOUND_READ` data transfer) |
-  | `+0x24` | Big-Endian 32-bit | `0x00000004` | Payload Length (4 bytes) |
+  | `+0x24` | Big-Endian 32-bit | `0x00000004` | Body Length (4 bytes) |
   | `+0x28` | Big-Endian 32-bit | Output Buffer | Target address for returned 32-bit profile word (`aiStack_40[0]`) |
 
 - Dispatch Pipeline (`_opd_FUN_80025478`):
@@ -598,7 +598,7 @@ Decompilation of LPAR creation and partition setup in `sysmgr_ss.elf` (`_opd_FUN
   - `ps2_softemu` does not execute any profile-switching commands from inside its partition.
   - `sysmgr_ss` strips bit `0x2000000` for `PS2_NE_LPAR` while preserving it for `PS2_SW_LPAR`.
 - **[INFERRED]**:
-  - The physical optical drive transitions to profile `0xFF61` during host-level initialization (VSH / GameOS / LV1) when a physical PS2 disc boot is signaled to syscon/drive firmware, which an ISO launch completely bypasses.
+  - The physical optical drive transitions to profile `0xFF61` during host-level initialization (VSH / GameOS / LV1) when a physical PS2 disc boot is signaled to syscon/drive firmware, which an ISO launch never reaches.
 - **[UNKNOWN]**:
   - Whether the physical drive firmware on CECH-2504B (standalone BD drive controller) latches `0xFF61` based on syscon hardware signaling or an undocumented vendor ATA command issued by LV1 storage manager during host boot.
 
@@ -625,7 +625,7 @@ Decompilation of LPAR creation and partition setup in `sysmgr_ss.elf` (`_opd_FUN
 - **Feasibility & Safety**:
   - **Zero flash modification**: no files on `dev_flash` are modified.
   - **Zero brick risk**: if anything fails, a simple console power cycle resets memory to stock CFW.
-  - **Immediate success**: `ss_server1` proceeds directly to `_opd_FUN_8003220c`, calculates the session keys with the drive, returns status `0x0000` (SUCCESS), and sets key flags `0x07`, immediately unlocking optical disc sector reads in `ps2_netemu`.
+  - **Immediate success**: `ss_server1` proceeds directly to `_opd_FUN_8003220c`, calculates the session keys with the drive, returns status `0x0000` (SUCCESS), and sets key flags `0x07`, immediately making optical disc sector reads possible in `ps2_netemu`.
 
 ##### Rank 2: Persistent Patch of `ss_server1.fself` in Flash (`dev_blind`)
 - **Target File**: `dev_blind/sys/external/ss_server1.fself`.
@@ -636,7 +636,7 @@ Decompilation of LPAR creation and partition setup in `sysmgr_ss.elf` (`_opd_FUN
 
 ##### Rank 3: Cobra LPAR Launch Hook (Preserve `PS2_SW_LPAR` Attributes for Netemu)
 - **Target**: `sysmgr_ss.elf` constructor `_opd_FUN_8001e308`.
-- **Modification**: Hook `_opd_FUN_8001e308` in Cobra payload to retain ability bit `0x2000000` and partition type 2.
+- **Modification**: Hook `_opd_FUN_8001e308` in Cobra module to retain ability bit `0x2000000` and partition type 2.
 - **Feasibility & Safety**:
   - Moderate complexity: `ps2_netemu` binary may depend on memory partition boundaries specific to `PS2_NE_LPAR` (32 MiB vs 256 MiB).
 
@@ -665,6 +665,6 @@ Decompilation of LPAR creation and partition setup in `sysmgr_ss.elf` (`_opd_FUN
 
 ### 4. Drive Gate UNKNOWN & Minimal First Experiment
 - Decompilation of `ss_server1` (`_opd_FUN_80020638`) proves that once the profile check at `0x80020710` passes, the session key derivation function `_opd_FUN_8003220c` is called **without passing the profile word**. The profile check is an artificial software gate in `ss_server1`.
-- **Minimal First Experiment**: Read-only RAM scan of `0x100000..0x300000` via webMAN MOD / PS3MAPI for `812100703D29FFFF392900A02B890001` to locate the live physical address on the console, followed by an in-memory 4-byte poke of `0x4800001C` and running `ps2_netemu_p11_W2.self` to observe whether `0x5005` succeeds and `READ(10)` unlocks data.
+- **Minimal First Experiment**: Read-only RAM scan of `0x100000..0x300000` via webMAN MOD / PS3MAPI for `812100703D29FFFF392900A02B890001` to locate the live physical address on the console, followed by an in-memory 4-byte poke of `0x4800001C` and running `ps2_netemu_p11_W2.self` to observe whether `0x5005` succeeds and `READ(10)` returns data.
 - Full details in `docs/P12_HYPERVISOR_ROUTES.md`.
 

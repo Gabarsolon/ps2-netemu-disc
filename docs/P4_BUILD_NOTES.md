@@ -41,7 +41,7 @@ To detect the exact instruction or hypercall causing a fault, netemu logs BEFORE
 4. For every hypercall step (`OPEN`, `DMA_ALLOC`, `MAP`, `TUR`, `INQ`, `CAP`, `READ`, `UNMAP`, `FREE`, `CLOSE`):
    - **`PRE `**: Logged **BEFORE** issuing the hypercall. Records step name, target device/bus, and memory pointers. Flushed to disk.
    - *Hypercall executes*
-   - **`POST`**: Logged **AFTER** the hypercall returns. Records return code `rc`, async completion status, elapsed ticks, and returned data payload (e.g. INQUIRY vendor string, capacity LBA/block size, or sector bytes).
+   - **`POST`**: Logged **AFTER** the hypercall returns. Records return code `rc`, async completion status, elapsed ticks, and returned data (e.g. INQUIRY vendor string, capacity LBA/block size, or sector bytes).
 5. `END `: Logged upon completion of the probe sequence with overall summary.
 6. **Crash Detection**: If a hypercall hangs the CPU or triggers a machine check / partition termination, the log file retains the `PRE ` record on physical disk. The reader flags any `PRE ` without a matching `POST` as the **Crash Site**.
 
@@ -62,7 +62,7 @@ The logger re-checks the stock HDD singleton `H` (`0x241c850`) before every file
 ## 2. Trampoline & Memory Layout
 
 ### 2.1 Code Slot Trampolines (`0x4800..0x4B00`)
-Capacity of code slot: `0x4800` to `0x7FF0` (14,320 bytes). Trampolines occupy `0x4800..0x4B00` (768 bytes), leaving 13,552 bytes for C payload.
+Capacity of code slot: `0x4800` to `0x7FF0` (14,320 bytes). Trampolines occupy `0x4800..0x4B00` (768 bytes), leaving 13,552 bytes for our C code.
 
 | Symbol | Address | Target | TOC Handling | Description |
 |---|---|---|---|---|
@@ -76,9 +76,9 @@ Capacity of code slot: `0x4800` to `0x7FF0` (14,320 bytes). Trampolines occupy `
 | `stock_raw_write` | `0x4A20` | Stock `0x1ed458` | Stock `0x751280` | UFS sector write helper |
 | `stock_hdd_cache_flush` | `0x4A60` | Stock `0x12cc98` | Stock `0x751280` | Standalone write-through cache flush |
 | `get_r2` | `0x4AA0` | Inline | N/A | `mr r3, r2; blr` |
-| `entry_menu` | `0x4AC0` | `s4_menu` | Payload TOC | Hook entry called from `0x270FFC` |
+| `entry_menu` | `0x4AC0` | `s4_menu` | Added-code TOC | Hook entry called from `0x270FFC` |
 
-C payload begins at `0x4B00`.
+Our C code begins at `0x4B00`.
 
 ### 2.2 Mailbox Specification (`0x930F20`, 96 bytes)
 - Range: `[0x930F20, 0x930F80)`

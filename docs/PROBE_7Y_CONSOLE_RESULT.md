@@ -103,7 +103,7 @@ No additional 7y launch was performed after that verification.
 
 **PROVEN:** the combined 7y experiment failed to deliver a durable result.
 It supplies no evidence that pre-open auth succeeds, fails with `0x16`, or
-unlocks sectors. Earlier 7w/7x and P16 measurements remain the console evidence
+makes sectors readable. Earlier 7w/7x and P16 measurements remain the console evidence
 for those status values.
 
 **UNKNOWN:** whether the port-2 control, auth timing, VUART draining, another

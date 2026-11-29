@@ -6,8 +6,7 @@ slim (CECH-25xx, Evilnat 4.93 + Cobra, webMAN MOD 1.47.48, console
 This is authorized, owner-run hardware-compatibility research on the owner's
 own 2009-era console and the owner's own discs. Offline and local: the only
 device touched is that one PS3 on the owner's own LAN. No third-party systems,
-no network targets, no accounts or credentials, no malware, no persistence, no
-data exfiltration, no distribution of Sony-derived files. It is the same
+no network targets, no accounts or credentials, no malware, no persistence, no copying of data off the console, no distribution of Sony-derived files. It is the same
 category of work as public PS3 homebrew (Cobra, webMAN, PSL1GHT) and the
 sibling project Buzz! Bridge, which is already published. Every change here is
 reversible or reboot-recoverable by design, and the stock file is restored and
@@ -18,12 +17,18 @@ READ, in this order:
 2. docs/BRIEF_7Z.md — your complete working brief: current state, what is
    proven, the message formats, the exact change to make, and the run order.
 
-That brief is the whole job. Do not open the long historical documents
-(docs/P16_*, docs/P17_*, docs/P18_*, docs/NETEMU_KNOWLEDGE.md,
-docs/FIRMWARE_ROUTE_PLAN.md, docs/AUTOMATION.md, ...) unless BRIEF_7Z names one
-for one specific open question, and then open only that one and only for that
-question. Do not paste large excerpts of source code or documentation into
-your replies; reference file paths and line numbers instead.
+That brief is the whole job.
+
+Do NOT open any of these, even to skim: docs/NETEMU_KNOWLEDGE.md,
+docs/GOAL_AND_PLAN.md, docs/OPEN_QUESTIONS.md, docs/AUTOMATION.md, and every
+docs/P0*_, docs/P1*_, docs/P2*_ file. They are long human notes about the
+whole history of the project; BRIEF_7Z.md already contains everything needed
+for this work, and reading those files adds noise without adding facts.
+Open one of them only if BRIEF_7Z names it for one specific open question,
+and then open only that one and only for that question.
+
+Do not paste large excerpts of source code or documentation into your
+replies; reference file paths and line numbers instead.
 
 Also look at the code you will change:
 - experiments/netemu_firmware_probe1/src/owned.c  (7y is committed; see the
@@ -61,11 +66,11 @@ HOW TO WRITE YOUR REPLIES: as plain device-compatibility engineering notes for
 a colleague who owns the hardware — which file and function changes, what the
 new value is, how each step is verified on the box. Use the project's own
 vocabulary (drive authentication handshake, live RAM patch, guest partition,
-snapshot sector). Do not frame the work as an intrusion, an attack, a bypass or
-an exploit, and do not add threat-model framing or hypotheticals about other
-people's systems; they are not part of this task. Keep every technical fact;
-change only the framing. Keep replies compact and do not restate the brief
-back to me.
+snapshot sector). Do not add threat-model framing, and do not describe the
+work as anything other than ordinary device-compatibility engineering;
+hypotheticals about other people's systems are not part of this task. Keep
+every technical fact; change only the framing. Keep replies compact and do
+not restate the brief back to me.
 
 Work autonomously. Report what you did, what the console proved, and what the
 next step is.

@@ -130,5 +130,5 @@ _Static_assert(__builtin_offsetof(struct ProbeState, last_eval_tb) == 80, "last_
 
 ## 4. Safety & Fail-Open Invariants
 - **No stores outside RW memory**: Stores restricted strictly to Stack (`r1`), Mailbox (`0x930F20..0x930F80`), and Allocator Arena (`[base+0x20000, base+0x60000)`).
-- **Zero hypercalls in code slot**: All LV1 repository queries route through stock helper `0x111eb8`. Zero `sc` instructions in payload.
+- **Zero hypercalls in code slot**: All LV1 repository queries route through stock helper `0x111eb8`. Zero `sc` instructions in the added code.
 - **Fail-open behavior**: If `native_alloc` fails, or if repository probe cannot complete, `s4_menu` returns stock string `"Debug Information\0"` at `0x304EC0`.

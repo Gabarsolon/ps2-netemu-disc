@@ -13,7 +13,7 @@ or change authentication request parameters.
 - Source: `netemu_p16/`, forked from W3 in `netemu_p11c/`.
 - Artifact: `local_only/p16/ps2_netemu_p16_L1.self` (CFW only).
 - SELF SHA-256: `f90f166c5bfc7cc4039b5aa6e298bd0a5fc2e218f8fddee38148ad951519f987`.
-- Payload: 14,128 of 14,320 bytes, `0x4800..0x7f30`.
+- Added code: 14,128 of 14,320 bytes, `0x4800..0x7f30`.
 - Arena: 2,744-byte structure in the existing validated 4,096-byte allocation.
 - Exactly two ELF patches: code slot and menu selector at `0x270ffc`.
   The stock CDVD/file read path, including `0x3bac`, remains byte-for-byte stock.
@@ -22,7 +22,7 @@ Run `python -I -B netemu_p16/build.py` to rebuild, then
 `python -I -B netemu_p16/validate_logger.py` for compiled PPC validation.
 The installed Windows clang provides the front end but not a PowerPC backend;
 the existing llvmlite emitter supplies PPC code generation. llvmlite 22 asserts
-while expanding CTR-loop pseudos on this payload, so this build disables that
+while expanding CTR-loop pseudos on this code, so this build disables that
 optimization and uses ordinary branch loops. CPU remains `970`, with Altivec and
 VSX disabled. SELF decryption roundtrip and section HMAC checks are exact.
 

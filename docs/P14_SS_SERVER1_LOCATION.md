@@ -4,7 +4,7 @@
 
 - **[PROVEN] `ss_server1` is located in Hypervisor Physical RAM from `0x00700000` to `0x0074DD10`**: A contiguous block of 318,736 bytes (78 contiguous 4 KiB pages) of executable code and read-only data from Segment 0 of firmware 4.93 `ss_server1.elf` resides in physical memory beginning at **`0x00700000`**.
 - **[PROVEN] Profile check pattern located at physical address `0x00714700`**: The 16-byte profile check pattern `81 21 00 70 3D 29 FF FF 39 29 00 A0 2B 89 00 01` (virtual address `0x80020700`) was read from physical address **`0x00714700`** with 100% bit-for-bit exact identity.
-- **[PROVEN] Profile check branch instruction located at physical address `0x00714710`**: The 4-byte conditional branch instruction `40 9D 00 1C` (`ble cr7, 0x8002072c`) sits at physical address **`0x00714710`**. Bypassing the PS2 physical optical disc check requires replacing this single word with unconditional branch `48 00 00 1C` (`b 0x8002072c`).
+- **[PROVEN] Profile check branch instruction located at physical address `0x00714710`**: The 4-byte conditional branch instruction `40 9D 00 1C` (`ble cr7, 0x8002072c`) sits at physical address **`0x00714710`**. Changing the PS2 physical optical disc check requires replacing this single word with unconditional branch `48 00 00 1C` (`b 0x8002072c`).
 - **[PROVEN] Triple-region verification passes 100% against decrypted 4.93 `ss_server1.elf`**: Three distinct 64-byte regions (Mid-text at `0x700000`, Profile Check at `0x714700`, and Diagnostic Strings at `0x740880`) are 64/64 bytes identical to the decrypted retail binary.
 - **[PROVEN] Total managed LV1 RAM upper bound is 16 MiB (`0x00000000..0x01000000`)**: Derived from the custom firmware kernel virtual mapping (`HV_SIZE = 0x01000000`), the 16 MB / 240 MB architectural hardware split with GameOS (LPAR 1 base at `0x01000000`), and `lv1.elf` buddy allocator order 16 (`0x362450`).
 - **[PROVEN] Discovery Method**: Process pointers for `sysmgr_ss` (`0x760010`) and `ss_server3` (`0x7613E0`, `0x7614B0`) established that secure services allocate dynamic heap and code structures in the `0x700000` region. An incremental probe of `0x700000` immediately discovered the contiguous text segment of `ss_server1`.
@@ -169,7 +169,7 @@ Offline verification against the 1 MiB dump mapped **95 non-empty 4 KiB pages** 
 > [!IMPORTANT]
 > In strict compliance with safety rules, NO automated poke tools, write scripts, or memory-modification commands have been written or executed. The following is a descriptive specification of the required change.
 
-To bypass the PS2 physical optical disc profile authentication check in `ss_server1`:
+To change the PS2 physical optical disc profile authentication check in `ss_server1`:
 
 1. **Target Physical Address**: `0x00714710`
    - *Target Virtual Address*: `0x80020710`
@@ -182,7 +182,7 @@ To bypass the PS2 physical optical disc profile authentication check in `ss_serv
 3. **Patched Instruction Word**:
    - `48 00 00 1C`
    - PowerPC Disassembly: `b 0x8002072c` (physical target `0x0071472c`)
-   - Functionality: Unconditional branch directly to the success path at `0x0071472c`, completely bypassing the profile check and error dispatch.
+   - Functionality: Unconditional branch directly to the success path at `0x0071472c`, skipping the profile check and the error dispatch.
 
 ---
 

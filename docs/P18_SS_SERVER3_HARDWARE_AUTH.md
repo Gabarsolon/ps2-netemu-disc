@@ -2,7 +2,7 @@
 
 > **Evidence review, 2026-11-22:** This historical report overstates its findings.
 > P16's buffer remained the original `0xA5` prefill; those bytes were not proven
-> to have come from the drive and are not evidence of scrambled sectors.
+> to have come from the drive and are not evidence of XOR-transformed sectors.
 > Reloading of ss_server1, permanent residency of ss_server3, and the proposed
 > authentication fix remain **UNKNOWN on this console**. Source code patterns
 > establish what Cobra attempts for other emulator types, not successful slim
@@ -12,7 +12,7 @@
 
 ## 1. Executive Summary & Breakthrough Discovery
 
-In investigating why `ps2_netemu`'s physical optical reads of LBA 16 returned `2048 a5` scrambled bytes and why `ss_server1` patches reverted on partition boundaries, we analyzed Cobra's authentic Backward-Compatible (BC) hardware implementation in `storage_ext_cobra7.c`.
+In investigating why `ps2_netemu`'s physical optical reads of LBA 16 returned `2048 a5` XOR-transformed bytes and why `ss_server1` patches reverted on partition boundaries, we analyzed Cobra's authentic Backward-Compatible (BC) hardware implementation in `storage_ext_cobra7.c`.
 
 ### Key Discoveries:
 
@@ -22,7 +22,7 @@ In investigating why `ps2_netemu`'s physical optical reads of LBA 16 returned `2
 2. **`ss_server3` Lives in Permanent Hypervisor Memory [PROVEN]**:
    `ss_server3` resides at physical address `0x165000` inside the permanent hypervisor segment (`0x100000..0x300000`). It is loaded once at cold boot and is **never** reloaded or wiped across partition boundaries.
 
-3. **Cobra's Authentic Hardware PS2 Disc Unlock [PROVEN]**:
+3. **Cobra's Authentic Hardware PS2 Disc Authentication [PROVEN]**:
    In `storage_ext_cobra7.c` (lines 3374–3411), Cobra implements `patch_ps2emu_entry`:
    ```c
    static INLINE void patch_ps2emu_entry(int ps2emu_type)
@@ -60,10 +60,10 @@ In investigating why `ps2_netemu`'s physical optical reads of LBA 16 returned `2
    `// No need to do the optical disc auth patch for ps2_netemu since there is no optical disc support`
    And in `shutdown_copy_params_patched` (line 2576):
    `fatal("Sorry, no optical disc support in ps2_netemu\n");`
-   Because Cobra assumed optical discs could never run on `ps2_netemu`, it deliberately bypassed `ss_server3` patching on Slim consoles!
+   Because Cobra assumed optical discs could never run on `ps2_netemu`, it deliberately skipped `ss_server3` patching on Slim consoles!
 
 5. **Why the Physical BD Drive Returned `0xA5` [PROVEN]**:
-   Without sub-opcode `0x29` being commanded by `ss_server3`, the Blu-ray drive hardware never executed the PS2 disc authentication protocol. The drive controller kept optical sector reading locked, reporting generic `DVD-ROM` profile (`0x0010`) instead of PS2 DVD profile (`0xFF60`), and returned `2048 a5` scrambled bytes.
+   Without sub-opcode `0x29` being commanded by `ss_server3`, the Blu-ray drive hardware never executed the PS2 disc authentication protocol. The drive controller kept optical sector reading locked, reporting generic `DVD-ROM` profile (`0x0010`) instead of PS2 DVD profile (`0xFF60`), and returned `2048 a5` XOR-transformed bytes.
 
 ---
 

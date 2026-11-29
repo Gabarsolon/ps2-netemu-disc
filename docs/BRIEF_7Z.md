@@ -91,7 +91,7 @@ sends:
 bytes `0x00..0x3f` may be captured. Success = status 0 and flags != 0.
 
 **PROVEN (static correction, 2026-11-29):** the request table above describes
-the structured `0x5005` payload. For `0x5004`, the sub-operation is instead a
+the structured `0x5005` body. For `0x5004`, the sub-operation is instead a
 big-endian u64 at request `+0x38`, with `+0x40` zero. The inherited 7y/early 7z
 code placed it at `+0x40`, so the service consumed zero. This is corrected in
 the current source and model; see [PROBE_7Z_WIRE_FORMAT.md](PROBE_7Z_WIRE_FORMAT.md).

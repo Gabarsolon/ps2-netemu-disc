@@ -45,7 +45,7 @@ through UFS. So the safety-compatible architecture is:
 Open question: whether Cobra's rawseciso/netiso-style mapping can target the live
 `/dev_bdvd` device (not an HDD ISO file) and keep serving it after LV2 teardown
 at PS2 launch. The earlier direct `/play.ps3` physical-disc run (ss_server3 + LV2
-Cobra optical panic bypass) launched but left sector buffers unchanged — that is
+Cobra optical panic skip) launched but left sector buffers unchanged — that is
 the symptom of optical sectors not being delivered across the launch boundary,
 and is the thing to solve in this route, instead of making netemu open the drive.
 
@@ -66,7 +66,7 @@ PROVEN power-off).
 
 ## UPDATE 2026-11-22: disc is READABLE in GameOS now (PROVEN console/FTP)
 
-FTP read of the inserted TDU disc succeeded with no extra unlock step:
+FTP read of the inserted TDU disc succeeded with no extra authentication step:
 - `/dev_bdvd/` lists `SYSTEM.CNF, IOP, OVERLAYS, CNF, NETGUI, MESSAGE.TXT, EURO,
   TDUPS2A.PCK, TDUPS2B.PCK, TDUIOP.PCK, ...`
 - `/dev_bdvd/SYSTEM.CNF` (54 B): `BOOT2 = cdrom0:\SLES_544.66;1  VER = 1.02  VMODE=...`

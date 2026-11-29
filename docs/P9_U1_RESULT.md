@@ -1,7 +1,7 @@
 # P9 U1 result (console, 2026-11-01, Test Drive Unlimited PS2 DVD inserted)
 
 > **2026-11-22 evidence review:** unchanged A5 is preserved prefill, not
-> returned zero data or scrambled sectors. PIO sector failure does not
+> returned zero data or XOR-transformed sectors. PIO sector failure does not
 > rule out mapping/visibility errors, and the authentication explanation
 > below remains INFERRED. P16 authentication returned 0x16; physical
 > sector delivery and its root cause remain UNKNOWN. The exact 4.93

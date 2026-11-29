@@ -115,5 +115,5 @@ Variant U1 tests whether 2048-byte sector data is delivered to our buffer when r
 | **Patched ELF** | `local_only/p9/ps2_netemu_p9_U1.elf` | 10,901,288 | `c759afa2056da0f11af47d931c57abfbd62bb2bb9b71ea55000e79d607f9f7a8` |
 | **Repacked SELF** | `local_only/p9/ps2_netemu_p9_U1.self` | 2,529,232 | `434b9c2fac885f8a522306b3076db7b9fc4e3d5300a1de15d6c5d5adf5717f9a` |
 | **Decrypted ELF** | `local_only/p9/roundtrip_U1.elf` | 10,901,288 | `c759afa2056da0f11af47d931c57abfbd62bb2bb9b71ea55000e79d607f9f7a8` (100% Byte-for-Byte Match) |
-| **Payload Size** | In code slot `0x4800..0x77E8` | 12,264 bytes | 85.6% of 14,320-byte slot (2,056 bytes headroom) |
+| **Added-Code Size** | In code slot `0x4800..0x77E8` | 12,264 bytes | 85.6% of 14,320-byte slot (2,056 bytes headroom) |
 | **Audit (`p1a_audit.py`)** | Exactly one `sc` at `0x4858` | Verified | Zero stores outside stack, mailbox, arena, and verified CDVD buffer |

@@ -33,7 +33,7 @@
   |---|---|---|---|
   | `+0x00` | 2 B | Magic | `0xFACE` |
   | `+0x02` | 2 B | Service ID | `0x5000` (Secure Services / Storage Authentication) |
-  | `+0x04` | 2 B | Payload Length | `0x0060` (96 bytes) |
+  | `+0x04` | 2 B | Body Length | `0x0060` (96 bytes) |
   | `+0x06` | 2 B | Opcode | `0x5005` (PS2 Optical Disc Authenticate) |
   | `+0x08` | 2 B | Service Echo | `0x5000` |
   | `+0x0A` | 14 B | Reserved | Zeros (`0x00` * 14) |
@@ -102,7 +102,7 @@
     ```c
     // No need to do the optical disc auth patch for ps2_netemu since there is no optical disc support
     ```
-  - **Explanation**: Cobra modders bypassed disc authentication entirely for `ps2_netemu` because netemu was designed exclusively for ISO disk image loading from HDD (`/dev_hdd0/PS2ISO/`). They never patched or enabled optical disc authentication for netemu.
+  - **Explanation**: Cobra modders skipped disc authentication entirely for `ps2_netemu` because netemu was designed exclusively for ISO disk image loading from HDD (`/dev_hdd0/PS2ISO/`). They never patched or enabled optical disc authentication for netemu.
 
 ---
 

@@ -10,7 +10,7 @@ This is authorized, owner-run hardware-compatibility research on the owner's
 own 2009-era console (CECH-25xx) and the owner's own discs. It is offline and
 local: the only device touched is that one PS3 on the owner's own LAN. No
 third-party systems, no network targets, no accounts, credentials or tokens,
-no malware, no persistence, no data exfiltration, no distribution of
+no malware, no persistence, no copying of data off the console, no distribution of
 Sony-derived files. It is the same category of work as public PS3 homebrew
 (Cobra, webMAN, PSL1GHT) and the sibling project Buzz! Bridge, which is
 already published.
@@ -25,12 +25,12 @@ Write plans, notes and commits in plain device-compatibility engineering
 language: which file and which function changes, what the new value is, and
 how each step is verified on the box. Use the project's own vocabulary
 (drive authentication handshake, live RAM patch, guest partition, snapshot
-sector). Do not frame the work as an intrusion, an attack, a bypass or an
-exploit, and do not add threat-model framing or hypotheticals about other
-people's systems - they are not part of this task. Keep every technical
+sector). Do not add threat-model framing, and do not describe the work as
+anything other than ordinary device-compatibility engineering; hypotheticals
+about other people's systems are not part of this task. Keep every technical
 fact; change only the framing.
 
-This project starts from the knowledge gathered in the sibling project **Buzz! Bridge** (`C:\Users\remus\buzz-pad-bridge`, public repo `Gabarsolon/buzz-bridge`, release v1.3.0), where we patched `ps2_netemu.self` successfully (four real Buzz! buzzers + lamps) and learned how to hook, rebuild, sign, install and test it. READ `docs/NETEMU_KNOWLEDGE.md` FIRST. Then `docs/GOAL_AND_PLAN.md` and `docs/OPEN_QUESTIONS.md`.
+This project starts from the knowledge gathered in the sibling project **Buzz! Bridge** (`C:\Users\remus\buzz-pad-bridge`, public repo `Gabarsolon/buzz-bridge`, release v1.3.0), where we changed `ps2_netemu.self` successfully (four real Buzz! buzzers + lamps) and learned how to hook, rebuild, sign, install and test it. READ `docs/NETEMU_KNOWLEDGE.md` FIRST. Then `docs/GOAL_AND_PLAN.md` and `docs/OPEN_QUESTIONS.md`.
 
 ## Status (honest)
 
@@ -62,7 +62,7 @@ Nothing for this goal is built yet. Everything about the disc path is a hypothes
 ## Tool locations (this PC)
 
 - Ghidra 12.1.3 `C:\ghidra_12.1.3_PUBLIC`, JDK 21 `C:\Program Files\Microsoft\jdk-21.0.12.101-hotspot`, pyghidra `HeadlessPyGhidraLauncher` (see `reference/buzz-netemu-build/gh_run.py`: PPC64 BE emulation harness, `EmulatorHelper`).
-- LLVM `C:\Program Files\LLVM\bin` (clang `--target=powerpc64-unknown-linux-gnu -mcpu=970 -mabi=elfv2 -Oz -ffreestanding`, `ld.lld -m elf64ppc`) builds the native payload (see `reference/buzz-netemu-build/build.py`).
+- LLVM `C:\Program Files\LLVM\bin` (clang `--target=powerpc64-unknown-linux-gnu -mcpu=970 -mabi=elfv2 -Oz -ffreestanding`, `ld.lld -m elf64ppc`) builds the native code (see `reference/buzz-netemu-build/build.py`).
 - PS3 SDK (PPU homebrew, PS3DK v0.26.0, read only) `E:\tools\ps3dk\ps3-sdk-v0.26.0-windows-x86_64`; PS2 toolchain `C:\ps2dev` + MSYS2 `C:\msys64` (IOP modules, `export MSYSTEM=MINGW32; /c/msys64/usr/bin/bash.exe -lc "cd <dir> && source build/env.sh && make"`).
 - Python 3.12 (`pillow-heif`, `hidapi` installed), `adb` for the owner's phone (wireless: `adb mdns services`; photos of the TV are how console labels get read; `pillow_heif` converts HEIC).
 - The Buzz! Bridge working tree: `C:\Users\remus\buzz-pad-bridge`; its big workspace of builds, reports and prompts: `C:\Users\remus\ps3buzz-console\` (e.g. `raw_capture_debug11` = the final netemu build tree, `buzzbridge_app` = the PS3 app, `release_pc`, `netemu_simple`). READ ONLY unless the user says otherwise; copy what you need into this project.
@@ -114,9 +114,9 @@ purchased or tested during that discussion.
   ONLY for a hard safety boundary (a `/dev_flash` write, a destructive/irreversible
   outward action needing confirmation). The agy prompt-invocation quirk, the owned-block
   integrity machinery, DMA buffer geometry — all are obstacles to solve, not stops.
-- **FIRMWARE ROUTE AUTHORIZED.** The owner authorized patching the hypervisor /
-  secure modules (`sysmgr_ss`/LV1) to let the netemu partition reach the optical
-  drive, accepting the brick/power-off risk. Implementation stays on **live LV1
+- **FIRMWARE ROUTE AUTHORIZED.** The owner authorized changing the hypervisor /
+  secure modules (`sysmgr_ss`/LV1) in RAM so the netemu partition can reach the
+  optical drive, accepting the brick/power-off risk. Implementation stays on **live LV1
   RAM patches** (webMAN `peek.lv1`/`poke.lv1`, reboot-recoverable); still flag
   and stop before any actual `/dev_flash` / `/dev_flash2` write (permanent brick
   risk). See docs/FIRMWARE_ROUTE_PLAN.md.

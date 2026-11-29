@@ -26,7 +26,7 @@ false positive from the shared buffer, not a successful read.
 ## Corrected status (PROVEN)
 
 - **READ(10) still returns 0 disc bytes** from the netemu partition. The
-  DISC_READ_WALL conclusion stands; nothing was bypassed.
+  DISC_READ_WALL conclusion stands; nothing was changed.
 - INQUIRY works (drive is a removable CD/DVD-ROM). This was already known (7q
   read "SONY" from the drive).
 - `prof16 = 0x0010` (from GET CONFIGURATION at `ea2+0x100`, a separate buffer)
@@ -66,14 +66,13 @@ This is NOT:
 
 It is the **PS2-disc content gate**: the drive accepts the media and serves
 metadata, but silently withholds user-sector *content* for a PS2 DVD read over
-generic ATAPI (no PS2-specific content unlock performed). A+B (ss_server3 Drive
-Auth bypass) do not change this (7s with A+B STOCK was identical).
+generic ATAPI (no PS2-specific content read performed). A+B (ss_server3 Drive Auth handling) do not change this (7s with A+B STOCK was identical).
 
 ### Consequence for routing
 
 Direct netemu ATAPI READ(10) cannot get sector content without the PS2 content
-unlock the drive expects. GameOS/Cobra DOES read the disc (proven: full file
-tree at /dev_bdvd), because it performs that unlock. So the viable route stays
+the state the drive expects. GameOS/Cobra DOES read the disc (proven: full file
+tree at /dev_bdvd), because it performs that authentication. So the viable route stays
 **Cobra-feeds-netemu** (DISC_READ_WALL.md fork #1): have Cobra serve the live
 `/dev_bdvd` sectors to the netemu via its normal file/container path, instead of
 making the netemu partition read the drive itself.

@@ -87,7 +87,7 @@
      - 1 MiB capacity provides ample space for 512 KiB DMA region mapping.
 2. **Safety Guard**:
    - The pre-guard reads `0x2458438` (LPAR) and `0x2458428` (EA).
-   - If `!cdvd_lpar || (cdvd_lpar & 0xFFF) || cdvd_sz < 0x80000`, the payload aborts safely without issuing hypercalls.
+   - If `!cdvd_lpar || (cdvd_lpar & 0xFFF) || cdvd_sz < 0x80000`, the added code aborts safely without issuing hypercalls.
 
 ---
 
@@ -104,7 +104,7 @@
 
 ## 4. Build Results & Cryptographic Hashes
 
-All 4 variants were compiled with Clang (PowerPC 64-bit target), injected into the code slot at `0x4800` (hook at `0x270FFC`), packaged into patched ELFs, and signed as NPDRM retail SELFs with `make_fself`. Every SELF was decrypted back to ELF with `scetool` and verified byte-for-byte identical against the input ELF.
+All 4 variants were compiled with Clang (PowerPC 64-bit target), linked into the code slot at `0x4800` (hook at `0x270FFC`), packaged into patched ELFs, and signed as NPDRM retail SELFs with `make_fself`. Every SELF was decrypted back to ELF with `scetool` and verified byte-for-byte identical against the input ELF.
 
 | Variant | ELF SHA-256 | SELF SHA-256 | Code Size | Capacity |
 |---|---|---|---|---|
@@ -167,7 +167,7 @@ Headless PyGhidra emulation (`validate_pc.py`, single JVM, `-Xmx3G`) verified th
    - Verified that `177` (unmap), `175` (free), and `171` (close) were **NEVER CALLED** $\rightarrow$ **PASS**.
 4. **SB_CDVD Buffer Guard Failure Safety (K1, K2, K3)**:
    - Simulated corrupt/missing CDVD buffer state (`cdvd_lpar == 0`).
-   - Verified that **ZERO hypercalls were issued** and payload aborted gracefully $\rightarrow$ **PASS**.
+   - Verified that **ZERO hypercalls were issued** and the added code aborted gracefully $\rightarrow$ **PASS**.
 5. **Arena Allocation Fail-Open Safety**:
    - Simulated `native_alloc` returning `0x0` (out-of-memory).
    - Verified that menu returns `STOCK_LABEL` (`0x304EC0`) with **ZERO hypercalls issued** $\rightarrow$ **PASS**.

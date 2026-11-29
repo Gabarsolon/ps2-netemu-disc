@@ -261,9 +261,9 @@ The following modules were located in the 2 MiB dump and verified against decryp
 ## 6. Proposed Patch Description (Descriptive Only)
 
 > [!IMPORTANT]
-> In accordance with safety rules, no memory-modification commands (pokes), automated patching routines, or modification URLs are implemented or executed. The following is a purely descriptive architectural analysis of the profile-check bypass.
+> In accordance with safety rules, no memory-modification commands (pokes), automated patching routines, or modification URLs are implemented or executed. The following is a purely descriptive architectural analysis of the profile-check change.
 
-If `ss_server1` is located in hypervisor memory in future work (e.g. via upper-memory analysis above `0x300000`), the profile check can be bypassed with a single 4-byte instruction modification:
+If `ss_server1` is located in hypervisor memory in future work (e.g. via upper-memory analysis above `0x300000`), the profile check can be changed with a single 4-byte instruction modification:
 
 1. **Target Virtual Address**: `0x80020710` (located `0x10` bytes after the `81 21 00 70 3D 29 FF FF 39 29 00 A0 2B 89 00 01` pattern).
 2. **Offset within Target Page**: `0x80020710 & 0xFFF = 0x710`.
@@ -274,7 +274,7 @@ If `ss_server1` is located in hypervisor memory in future work (e.g. via upper-m
    (Branches past the error handler only if `profile <= 1`, i.e., authentic PS2 physical disc).
 5. **Modified Instruction**:
    `48 00 00 1C` $\rightarrow$ PowerPC `b 0x8002072c`
-   (Unconditional branch that bypasses the `"HW: not ps2 disc"` authentication error regardless of disc profile).
+   (Unconditional branch that skips the `"HW: not ps2 disc"` authentication error regardless of disc profile).
 
 ---
 

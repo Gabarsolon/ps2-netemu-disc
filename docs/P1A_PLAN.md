@@ -24,7 +24,7 @@ Does the LV1 repository, as seen from the ps2_netemu partition, contain an optic
 - Bad file: restore with `tools/restore_netemu.ps1` (works without the emulator running; no console restart needed).
 
 ## Deliverables of the build task
-`netemu/` (copied pipeline from `reference/buzz-netemu-build/`, adapted), the probe payload source, PC test results (emulation with a fake repository returning (a) an optical node, (b) no optical node, (c) errors; store audit; SELF round trip), the built SELF in `local_only/p1a/` (never git), `docs/P1A_RESULT_TEMPLATE.md` (how to read the labels), and the exact owner test steps. Nothing is installed by us: the owner runs `tools/install_netemu.ps1` and `tools/restore_netemu.ps1` (parse-check only).
+`netemu/` (copied pipeline from `reference/buzz-netemu-build/`, adapted), the probe code source, PC test results (emulation with a fake repository returning (a) an optical node, (b) no optical node, (c) errors; store audit; SELF round trip), the built SELF in `local_only/p1a/` (never git), `docs/P1A_RESULT_TEMPLATE.md` (how to read the labels), and the exact owner test steps. Nothing is installed by us: the owner runs `tools/install_netemu.ps1` and `tools/restore_netemu.ps1` (parse-check only).
 
 ## Owner test (after a build exists)
 Install, start any PS2 game from webMAN, open the PS-button menu, open the `Debug Information` row, photograph pages A-D (I read them over adb), restore. One pass, then hand back.

@@ -10,7 +10,7 @@ Task per `local_only/opencode_p1a_prompt.txt`; spec is `docs/P1A_PLAN.md`. Label
   - `local_only/stock_ps2_netemu.self` = `bad3e45c9a81f25726e414b146ea5a112f28216ab4bdd2fd9f5c81b33d04c80a` — MATCHES expected.
 - [x] Verify addresses in the stock ELF with pyghidra (below).
 - [x] Verify phat selectors in ps2_emu/ps2_gxemu.
-- [x] Design payload (C for PPC64, 96-byte mailbox, fail-open, immutable label tables).
+- [x] Design added code (C for PPC64, 96-byte mailbox, fail-open, immutable label tables).
 - [x] Build + round trip (netemu\ pipeline, ELF & SELF in local_only\p1a\, selfdec.py round-trip byte-for-byte exact).
 - [x] PC validation (pyghidra EmulatorHelper all 6 scenarios, IR store audit, asm store scan, code size check, installer parse check).
 - [x] Result template + owner steps (docs\P1A_RESULT_TEMPLATE.md written).
@@ -28,7 +28,7 @@ Task per `local_only/opencode_p1a_prompt.txt`; spec is `docs/P1A_PLAN.md`. Label
 - Code slot usage: 1,840 bytes out of 14,320 bytes available (12.8%).
 - Extended RO data: 127,232 bytes (immutable label tables).
 - Patches applied:
-  - Code slot at `0x4800`: 1,840 bytes (trampolines + payload).
+  - Code slot at `0x4800`: 1,840 bytes (trampolines + added code).
   - Hook at `0x270FFC`: `bl entry_menu` (expected original `0xe882cea8` verified).
   - PHDR1 extended to `0x76da30` to include immutable diagnostic labels.
   - No pads/HID/disc file hooks modified. Stock string `Debug Information\0` at `0x304EC0` left untouched.

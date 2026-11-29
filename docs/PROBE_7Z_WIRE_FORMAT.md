@@ -19,13 +19,13 @@ object field to `0x800207e8` (or handles the special value `0x5a`). Serializer
 `0x8001cdb8` uses the same body offset, independently confirming the layout.
 
 The `0x5005` parser `0x8001cc18` instead retains a pointer to the structured
-payload at the same body offset. Its byte parameters at wire `0x38/0x39`
+body at the same offset. Its byte parameters at wire `0x38/0x39`
 and u32 retries at `0x40` retain their existing layout.
 
 `vuart_auth` now sends `0x5004/0x46` with u64 `0x46` at `0x38` and zero at
 `0x40`. The `0x5005` frames are unchanged. The compiled-PPC transport model
 reads the corrected field and also checks the exact request sequence. The
-earlier PC pass used a model with the same incorrect offset as the payload;
+earlier PC pass used a model with the same incorrect offset as the added code;
 it proved local memory/ABI behavior, not a correct service request.
 
 **PROVEN:** no probe SELF was installed during this parser review. A+B live

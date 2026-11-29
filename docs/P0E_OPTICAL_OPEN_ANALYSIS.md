@@ -14,7 +14,7 @@ Evidence convention: **PROVEN** means owner observation or a performed PC byte/d
 | community ps2_emu | `3af1ba14806df8d71b277682dec4c60e20c9552a73b6612439c0d0e701981252` |
 | community ps2_gxemu | `365769d75cb05c4c48602eb163e54593669834ede253d7c5d26e59795edde36c` |
 
-**PROVEN (PC validation):** `python tools/p0e_checks.py` passed the three full hashes, independent executable-segment scan for all 16 constant-170 sites (12 phat plus four netemu), immediate r5=0 anchors, and the bridge initializer/panic and HDD no-op-helper words; results are retained in `local_only/analysis/p0e/checks.json`. The three analysis tools also passed Python compilation. Public sources were inspected through web retrieval; local socket retrieval was denied by the workspace sandbox, and no network restriction was bypassed.
+**PROVEN (PC validation):** `python tools/p0e_checks.py` passed the three full hashes, independent executable-segment scan for all 16 constant-170 sites (12 phat plus four netemu), immediate r5=0 anchors, and the bridge initializer/panic and HDD no-op-helper words; results are retained in `local_only/analysis/p0e/checks.json`. The three analysis tools also passed Python compilation. Public sources were inspected through web retrieval; local socket retrieval was denied by the workspace sandbox, and no network restriction was skipped.
 
 **UNKNOWN:** equivalence of the community files to untouched Sony releases, and the owner's running LV1 to the public Cobra source. Findings below apply to these hashes. **PROVEN (work performed):** no console/LAN/phone contact, console writes, installers, game/emulator launches, process termination, or git mutations were performed.
 

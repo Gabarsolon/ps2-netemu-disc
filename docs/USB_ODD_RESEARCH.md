@@ -2,7 +2,7 @@
 
 **Target Context:** PS3 Slim CECH-25xx, CFW Evilnat 4.93 + Cobra, webMAN MOD 1.47.48.  
 **Project Goal:** Run PS2 discs directly from an optical drive using `ps2_netemu.self` without copying to HDD.  
-**Question Investigated:** Would attaching an external USB optical (DVD/BD) drive bypass the internal BD drive's LV1/daughterboard authentication and make reading PS2 discs easier?
+**Question Investigated:** Would attaching an external USB optical (DVD/BD) drive avoid the internal BD drive's LV1/daughterboard authentication and make reading PS2 discs easier?
 
 ---
 
@@ -15,7 +15,7 @@
 ### Key Reasons:
 1. **GameOS / CFW is completely blind to USB optical drives:** Neither stock PS3 firmware, CFW Evilnat, Cobra, nor webMAN MOD contains a USB Mass Storage ATAPI/MMC driver (Class 0x08, Subclass 0x02/0x08). If you plug a USB DVD/BD drive into the PS3, GameOS ignores it entirely. It does not appear in `/dev_usb*`, `/dev_bdvd`, or the XMB.
 2. **GameOS ceases to exist during PS2 execution:** Even if a driver or mount redirect existed in GameOS/LV2 (e.g., via Cobra or webMAN), **LV2 is completely shut down and unloaded from RAM** when a PS2 game starts. The PS3 hypervisor (LV1) constructs a fresh, isolated guest partition to execute `ps2_netemu.self`. All LV2 drivers, mounts, and syscall hooks vanish.
-3. **`ps2_netemu` has no USB Mass Storage or Bulk Transport stack:** While `ps2_netemu` has a built-in USB host controller driver, it is wired **exclusively for USB HID input devices** (controllers, steering wheels, Buzz buzzers via Control and Interrupt-In endpoints). It has **zero** USB Mass Storage Class (0x08) code, **zero** Bulk-Only Transport (BOT) pipeline, and **zero** SCSI/MMC command formatting. Writing a full USB BOT engine + SCSI reader from scratch in PPC64 assembly/C inside `ps2_netemu`'s constrained ~14 KB payload slot is vastly more complex than communicating with the internal drive.
+3. **`ps2_netemu` has no USB Mass Storage or Bulk Transport stack:** While `ps2_netemu` has a built-in USB host controller driver, it is wired **exclusively for USB HID input devices** (controllers, steering wheels, Buzz buzzers via Control and Interrupt-In endpoints). It has **zero** USB Mass Storage Class (0x08) code, **zero** Bulk-Only Transport (BOT) pipeline, and **zero** SCSI/MMC command formatting. Writing a full USB BOT engine + SCSI reader from scratch in PPC64 assembly/C inside `ps2_netemu`'s constrained ~14 KB added-code slot is vastly more complex than communicating with the internal drive.
 4. **The internal drive is already an ATAPI/SCSI block device on LV1:** The console's internal BD drive is physically connected to the Southbridge and interfaced directly through LV1 hypercalls (`lv1_storage_open`, `lv1_storage_read`, `lv1_storage_send_device_command`). Tackling the internal drive via LV1 hypercalls remains the only architecturally viable path.
 
 ---
@@ -30,8 +30,8 @@
   * **[CLAIMED / PROVEN]** When a standard USB optical drive is plugged into a PS3 running stock firmware or CFW, the drive receives power (spins up if bus-powered or self-powered), but GameOS does not mount it. No device node is created under `/dev_usb*`, and no disc icon appears in the XMB under Game, Video, or Music (Sources: PSX-Place community testing, threads on USB DVD drives).
 
 * **CFW / Cobra / webMAN MOD / Evilnat:**
-  * **[PROVEN]** Neither Cobra CFW payload nor webMAN MOD implements a USB optical drive driver.
-  * **[PROVEN]** Cobra's storage subsystem (`storage_ext.c`) intercepts LV2 storage system calls (`sys_storage_*`) to redirect the internal `/dev_bdvd` node to raw sector maps of ISO images stored on `/dev_hdd0` or `/dev_usb*` (using `rawseciso` or `netiso`). It contains no USB host controller stack and no USB BOT/ATAPI client (Source: GitHub `xXEvilnatXx/Cobra-PS3`, `Joonie86/Cobra-7.00` `stage2/storage_ext.c`).
+  * **[PROVEN]** Neither the Cobra CFW module nor webMAN MOD implements a USB optical drive driver.
+  * **[PROVEN]** Cobra's storage subsystem (`storage_ext.c`) handles LV2 storage system calls (`sys_storage_*`) to redirect the internal `/dev_bdvd` node to raw sector maps of ISO images stored on `/dev_hdd0` or `/dev_usb*` (using `rawseciso` or `netiso`). It contains no USB host controller stack and no USB BOT/ATAPI client (Source: GitHub `xXEvilnatXx/Cobra-PS3`, `Joonie86/Cobra-7.00` `stage2/storage_ext.c`).
   * **[PROVEN]** webMAN MOD scans `/dev_usb000` through `/dev_usb007` for FAT32 filesystem structures, and delegates NTFS/exFAT scanning to `prepISO` (which uses user-space block parsers). webMAN MOD has no interface for USB optical drives (Source: GitHub `aldostools/webMAN-MOD`).
 
 * **Linux on PS3 (OtherOS / OtherOS++):**
@@ -45,7 +45,7 @@
   * **[PROVEN]** TV Mode does **not** provide raw optical LBA access (2048-byte sector SCSI reads), does not support encrypted commercial movie DVDs, and cannot run or present PS2 game disc structures (Sources: Hitachi-LG Data Storage manuals; PSX-Place ODD experiments).
 
 * **Known Projects Clarification:**
-  * **"Cobra USB":** Was a hardware DRM / security dongle released in 2011 to unlock Cobra CFW features; it was never an optical drive (PROVEN: PSDevWiki).
+  * **"Cobra USB":** Was a hardware DRM / security dongle released in 2011 to enable Cobra CFW features; it was never an optical drive (PROVEN: PSDevWiki).
   * **"Cobra ODE" / "3k3y" / "E3 ODE":** Were hardware Optical Drive Emulators spliced directly into the internal SATA/PATA ribbon cable between the PS3 motherboard and the Blu-ray daughterboard. They emulated the internal BD drive over SATA, not via USB (PROVEN: PSDevWiki).
   * **"USB BD drive on PS3":** In the RPCS3 and PC dumping communities, specific external USB Blu-ray drives (such as LG BP50NB40 flashed with LibreDrive) are used on **PCs** to dump PS3 discs via Disc Dumper / 3K3Y tools. They are not plugged into or used by PS3 consoles (PROVEN: RPCS3 Quickstart Guide).
   * **"PS2 USB Disc Loaders":** On original PS2 hardware, Open PS2 Loader (OPL) only loads from USB mass storage (FAT32/exFAT ISO files). The PS2's USB 1.1 ports (12 Mbps / 1.5 MB/s) were slower than a 1x CD-ROM, and no USB optical drive loader exists for PS2 (PROVEN: OPL project documentation).
@@ -88,7 +88,7 @@
   * **[PROVEN in Buzz! Bridge]** The emulator's file read interface expects only standard 2048-byte sector responses via `open`, `stat` (reporting file size), and `read(fd, offset, buffer, size)`. Any backend that provides 2048-byte sector data satisfies the emulator (Source: `docs/NETEMU_KNOWLEDGE.md`).
 
 * **Physical PS2 Discs in a PC USB Optical Drive:**
-  * **[PROVEN]** Genuine PS2 DVD-ROM discs use standard DVD physical layouts formatted with ISO9660 or UDF filesystems. Any generic PC optical drive can read their 2048-byte sectors over USB using standard SCSI `READ(10)` commands without requiring proprietary authentication or decryption keys (which is why tools like ImgBurn or `dd` can dump PS2 discs on any PC).
+  * **[PROVEN]** Genuine PS2 DVD-ROM discs use standard DVD physical layouts formatted with ISO9660 or UDF filesystems. Any generic PC optical drive can read their 2048-byte sectors over USB using standard SCSI `READ(10)` commands without requiring proprietary authentication or disc keys (which is why tools like ImgBurn or `dd` can dump PS2 discs on any PC).
   * (Note: PS2 CD-ROM titles use CD-ROM XA Mode 2 Form 1, which also returns 2048 user bytes per sector via standard MMC commands).
   * The PS2's original anti-piracy check was executed exclusively by the physical Mechacon chip inside real PS2 consoles. Because `ps2_netemu` is a pure software emulator, it has no Mechacon check to satisfy.
 
@@ -98,7 +98,7 @@
 
 * **How `ps2_netemu` reads game data on PS3 Slim:**
   * **[PROVEN]** Stock `ps2_netemu` opens `ISO.BIN.ENC` on `/dev_hdd0` using its own built-in UFS filesystem reader (`raw_read` at `0x1ED5CC`, `open` at `0x1ECC5C`, `stat` at `0x1EC760`), reading via LV1 storage hypercalls (`lv1_storage_open`, `lv1_storage_read`) directed at the internal HDD.
-  * **[PROVEN]** Under Cobra CFW, Cobra's injected payload hooks entry points at `0x135F70` / `0x136FF4` (`open`), `0x135FAC` (`stat`), and `0x3CFC` (`read dispatcher`). These hooks route sector requests directly through the UFS reader to `/dev_hdd0/PS2ISO/*.iso` (Source: `docs/NETEMU_KNOWLEDGE.md`).
+  * **[PROVEN]** Under Cobra CFW, Cobra's resident module hooks entry points at `0x135F70` / `0x136FF4` (`open`), `0x135FAC` (`stat`), and `0x3CFC` (`read dispatcher`). These hooks route sector requests directly through the UFS reader to `/dev_hdd0/PS2ISO/*.iso` (Source: `docs/NETEMU_KNOWLEDGE.md`).
 
 * **`cdvd_send_atapi_command` and Low-Level Device Commands:**
   * **[PROVEN]** In early backwards-compatible PS3 models (CECHA/B/C/E) running `ps2_emu.self` or `ps2_gxemu.self`, the emulator retained a hardware CDVD bridge that sent ATAPI packet commands to the internal BD drive via LV1 hypercalls (`lv1_storage_send_device_command` hypercall 202 / `0xCA`, and `lv1_storage_read` hypercall 200 / `0xC8`) (Sources: PSDevWiki `PS2_Emulation`; Linux kernel `drivers/scsi/ps3rom.c`).
@@ -109,7 +109,7 @@
   * **[PROVEN / INFERRED] In practice, writing a USB optical driver inside `ps2_netemu` is an enormous barrier:**
     1. **Driver absent:** `ps2_netemu` contains a USB host stack, but it is implemented **strictly for HID devices** (DualShock controllers, steering wheels, Buzz buzzers). It exposes an internal HID manager (`0x24389a8`), control transfer submission (`0x5F08C`), and interrupt-in completion handlers (`0xD15CC`).
     2. **Missing Bulk Transport:** USB Mass Storage / ATAPI requires **Bulk-Only Transport (BOT)** endpoints (Bulk-In and Bulk-Out with `xfer_type = 2`). `ps2_netemu` has no BOT state machine, no Command Block Wrapper (CBW) / Command Status Wrapper (CSW) handling, and no SCSI command builder (`INQUIRY`, `READ CAPACITY (10)`, `READ (10)`).
-    3. **Severe Code Slot Limits:** The available payload reservation inside `ps2_netemu` is approximately 14,320 bytes (`0x4800..0x7FF0`). The Buzz! Bridge payload already uses 14,304 bytes. Implementing a full USB BOT stack and SCSI parser in that space is practically impossible without major architectural restructuring of the ELF load segments.
+    3. **Severe Code Slot Limits:** The available added-code reservation inside `ps2_netemu` is approximately 14,320 bytes (`0x4800..0x7FF0`). The Buzz! Bridge added code already uses 14,304 bytes. Implementing a full USB BOT stack and SCSI parser in that space is practically impossible without major architectural restructuring of the ELF load segments.
     4. **Comparison to Internal Drive:** The console's internal BD drive does not require a USB host controller stack, BOT protocol, or external cabling. It is already directly wired to the hypervisor as an LV1 storage block device.
 
 ---
@@ -117,7 +117,7 @@
 ### 5. Practical Verdict & Drive Models / Chipsets
 
 * **Should the owner buy a USB optical drive for this goal?**
-  * **NO.** It is a dead end. An external USB drive does not bypass any obstacle on the PS3 Slim; instead, it introduces an entire operating system's worth of missing USB Mass Storage and SCSI driver infrastructure into an environment (`ps2_netemu`) that has neither the code nor the memory space to support it.
+  * **NO.** It is a dead end. An external USB drive does not remove any obstacle on the PS3 Slim; instead, it introduces an entire operating system's worth of missing USB Mass Storage and SCSI driver infrastructure into an environment (`ps2_netemu`) that has neither the code nor the memory space to support it.
   * **The correct path forward remains Plan A (the internal BD drive):**
     * The internal drive is physically integrated into the console.
     * It speaks SCSI/ATAPI natively to the Southbridge.
@@ -146,7 +146,7 @@
    * [PSDevWiki: PS2 Classics Emulator Compatibility List](https://www.psdevwiki.com/ps3/PS2_Classics_Emulator_Compatibility_List) — Background on PS2 Classics software emulation containerization.
 
 3. **Open-Source CFW & Homebrew Repositories:**
-   * [Evilnat / Cobra-PS3](https://github.com/xXEvilnatXx/Cobra-PS3) — Cobra payload `storage_ext.c` virtual optical disc mounting and SCSI command handling.
+   * [Evilnat / Cobra-PS3](https://github.com/xXEvilnatXx/Cobra-PS3) — Cobra module `storage_ext.c` virtual optical disc mounting and SCSI command handling.
    * [Joonie86 / Cobra-7.00](https://github.com/Joonie86/Cobra-7.00) — `stage2/storage_ext.c` and `ps2emu_stage2`.
    * [aldostools / webMAN-MOD](https://github.com/aldostools/webMAN-MOD) — `/mount.ps2` implementation and ISO mounting architecture.
    * [RPCS3 / rpcs3](https://github.com/rpcs3/rpcs3) — `rpcs3/Emu/Cell/lv2/lv2.cpp` and `sys_storage.cpp` low-level LV2 storage syscall emulation.

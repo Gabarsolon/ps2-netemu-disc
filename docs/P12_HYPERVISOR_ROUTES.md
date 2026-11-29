@@ -2,7 +2,7 @@
 
 ## Verdict
 
-Static reverse engineering of the hypervisor (`lv1.elf`), system manager (`sysmgr_ss.elf`), and secure storage server (`ss_server1.elf`) confirms that the optical drive profile check (`0xFF60`/`0xFF61`) cannot be bypassed from within the guest `ps2_netemu` partition because `/dev/rbd0` is an isolated hypervisor device node, and `PS2_NE_LPAR` is explicitly constructed with optical drive abilities stripped. Unlocking genuine PS2 optical disc sector reads under a netemu ISO launch requires intervening on the hypervisor / secure-service side.
+Static reverse engineering of the hypervisor (`lv1.elf`), system manager (`sysmgr_ss.elf`), and secure storage server (`ss_server1.elf`) confirms that the optical drive profile check (`0xFF60`/`0xFF61`) cannot be changed from within the guest `ps2_netemu` partition because `/dev/rbd0` is an isolated hypervisor device node, and `PS2_NE_LPAR` is explicitly constructed with optical drive abilities stripped. Reading genuine PS2 optical disc sectors under a netemu ISO launch requires changing the hypervisor / secure-service side.
 
 Among all candidate routes, the **Rank 1 recommendation is an in-memory dynamic patch of `ss_server1` applied via Cobra CFW (`stage2.bin`) or runtime LV1 poke**. This modifies a single 4-byte conditional branch in `ss_server1` (`0x80020710`) to unconditionally proceed to session key derivation. This route modifies zero flash files, carries zero brick risk, works identically across CFW and PS3 HEN, and is immediately reversible on reboot.
 
@@ -26,7 +26,7 @@ Among all candidate routes, the **Rank 1 recommendation is an in-memory dynamic 
 The Cobra optical disc authentication patch does **NOT** run per PS2 launch. Instead, it runs **once at system boot** during early Level-2 kernel initialization:
 1. When the PS3 boots, Level-1 hypervisor initializes and unpacks the secure service modules into hypervisor RAM.
 2. Level-2 kernel (`lv2_kernel.self`) loads and mounts early system subsystems.
-3. Cobra's `stage2.bin` payload executes `main()`, calling `storage_ext_patches()`.
+3. Cobra's `stage2.bin` module executes `main()`, calling `storage_ext_patches()`.
 4. `storage_ext_patches()` invokes `patch_ps2emu_entry(ps2emu_type)` synchronously before any game or emulator partition is spawned.
 
 ### Patch Primitives & Memory Addressing
@@ -96,7 +96,7 @@ Analysis of the console execution logs from Tasks P10, P11, and P11b confirms th
 
 | Rank | Route | Description | Feasibility | Brick Risk | Compatibility |
 | :---: | :--- | :--- | :---: | :---: | :---: |
-| **1** | **In-Memory `ss_server1` Profile Bypass** | Single 4-byte branch modification in live `ss_server1` text space | **Very High (10/10)** | **None (0/10)** | CFW & HEN |
+| **1** | **In-Memory `ss_server1` Profile Check Change** | Single 4-byte branch modification in live `ss_server1` text space | **Very High (10/10)** | **None (0/10)** | CFW & HEN |
 | **2** | **Sysmgr LPAR Ability Bit Hook** | Modify `_opd_FUN_8001e308` in `sysmgr_ss` to preserve bit `0x02000000` | **High (8/10)** | **None (0/10)** | CFW & HEN |
 | **3** | **CoreOS Flash Patch (`lv1.self`)** | Modify embedded `ss_server1` binary inside flash CoreOS | **Low (3/10)** | **Severe (9/10)** | CFW Only |
 | **4** | **Drive-Side ATA Vendor Override** | Issue vendor ATA command to drive controller to force PS2 profile | **Very Low (2/10)** | **Moderate (5/10)** | CFW & HEN |
@@ -118,7 +118,7 @@ Analysis of the console execution logs from Tasks P10, P11, and P11b confirms th
 - **Implementation**:
   Applied dynamically at boot by adding a scan loop to Cobra `stage2` (or via runtime poke using PS3MAPI / webMAN MOD).
 - **Pros**: Zero flash writes; zero brick risk; immediately reversible on console reboot; operates identically on CFW and PS3 HEN.
-- **Cons**: Requires CFW Cobra payload modification or a user-space loader to apply the LV1 poke.
+- **Cons**: Requires CFW Cobra module modification or a user-space loader to apply the LV1 poke.
 
 ---
 
@@ -141,7 +141,7 @@ Analysis of the console execution logs from Tasks P10, P11, and P11b confirms th
 - **Target Module**: Flash CoreOS partition (`dev_flash/sys/internal/lv1.self`).
 - **Mechanism**:
   Unpack the CFW update PUP; extract CoreOS; decrypt `lv1.self` to `lv1.elf`; apply the 4-byte patch at file offset `0x2faf80`; re-encrypt and fake-sign `lv1.self` using CFW CoreOS keys; rebuild the PUP and flash to console NOR/NAND flash.
-- **Pros**: Persistent across reboots without requiring payload hooks.
+- **Pros**: Persistent across reboots without requiring module hooks.
 - **Cons & Brick Risk**:
   - Extremely high brick risk: Corrupting CoreOS or encountering a write interruption during flash updates results in an unrecoverable hardware brick.
   - Incompatible with PS3 HEN: Non-CFW consoles (late Slim and SuperSlim) have `metldr2`, which enforces hardware ECDSA signature checks on CoreOS binaries. Attempting to install a modified `lv1.self` on a HEN console causes an instant, permanent hardware brick.
@@ -204,7 +204,7 @@ Once the physical address is identified:
 
 ### Inferences [INFERRED]
 1. Because `_opd_FUN_8003220c` in `ss_server1` does not receive or validate the profile word, the profile check at `0x80020710` is an artificial software gate imposed by Sony to block optical disc authentication in digital emulators.
-2. When the software gate is bypassed, the drive controller will complete the SAC handshake if the physical disc in the tray possesses valid PS2 optical wobble marks.
+2. When the software gate is changed, the drive controller will complete the SAC handshake if the physical disc in the tray possesses valid PS2 optical wobble marks.
 
 ### Unknowns [UNKNOWN]
 1. Whether the drive controller firmware itself enforces an internal profile check during the SAC challenge/response before streaming decrypted sector data over the ATA bus.

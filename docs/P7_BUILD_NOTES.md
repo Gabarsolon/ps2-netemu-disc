@@ -90,7 +90,7 @@
 4. **Memory Protection & Audit Rules**:
    - Mailbox strictly within `[0x930F20, 0x930F80)`.
    - Zero stores at or above `0x930F80`.
-   - Payload executable contains exactly 1 `sc` at `0x4858`.
+   - Added-code executable contains exactly 1 `sc` at `0x4858`.
 
 ---
 
@@ -98,7 +98,7 @@
 
 ### 4.1 Built Binaries & Hashes
 
-| Variant | Code Size | Payload Range | ELF SHA-256 | SELF SHA-256 | SELF Size |
+| Variant | Code Size | Added-Code Range | ELF SHA-256 | SELF SHA-256 | SELF Size |
 |---|---|---|---|---|---|
 | **S0** | 6576 bytes (45.9%) | `0x4800..0x61B0` | `a0550a893e12326b18bff6c4b6b617b092534e269552fa77999bf5fc8cc42cd9` | `02d78acc6da9198369564bf26f7fe45fbe58c7d232e3228bd136d78816db37ca` | 2,527,568 |
 | **S1** | 8224 bytes (57.4%) | `0x4800..0x6820` | `7970cef2ed66cfe68bb235327f8526a1822569772bda603ad4aa9dac0bf556d3` | `0cb28bd0e46556dc13aeaf415bb326b7b0cfc742ca7010a076ea4a47f9eb13bf` | 2,528,368 |

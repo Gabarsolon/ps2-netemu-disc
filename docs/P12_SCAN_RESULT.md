@@ -56,7 +56,7 @@ The Level-1 hypervisor contains seven embedded secure service modules:
 - `ss_server1.elf`: 529,968 bytes (~518 KB)
 - `ss_server2.elf`: 305,248 bytes (~298 KB)
 - `ss_server3.elf`: 232,840 bytes (~227 KB)
-- **Total Module Payload**: 1,958,016 bytes (~1.91 MiB, exclusive of BSS and heap allocations).
+- **Total Module Size**: 1,958,016 bytes (~1.91 MiB, exclusive of BSS and heap allocations).
 
 ### 2. Allocation Layout [INFERRED]
 - Hypervisor kernel code, page tables, and early structures occupy `0x000000..0x154FFF`.

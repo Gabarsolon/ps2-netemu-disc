@@ -12,4 +12,4 @@ Build `ps2_netemu_p11_W1.self` (sha256 2b4d69d8...6562). PS2 DVD (Test Drive Unl
 ## Not proven
 
 - Why the service returned 0x16 (candidates, all INFERRED: a field of the request is wrong for this caller, e.g. the LAID or disc-type byte; the caller is not allowed; the drive needs preparation first).
-- Whether authentication would unlock READ(10) data.
+- Whether authentication would make READ(10) data readable.

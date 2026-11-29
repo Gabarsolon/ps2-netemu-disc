@@ -140,7 +140,7 @@ Verified in `local_only/stock.elf` using pyghidra (`tools/p1f_inspect_stock_help
 - `0x4800..0x48B4`: `lv1_repo_clone` (180 bytes, relocated stock helper).
 - `0x48C0..0x48FC`: `repo_read` trampoline (calls stock `0x111eb8`).
 - `0x4900..0x493C`: `entry_menu` hook trampoline (calls `s4_menu`).
-- `0x4A00..0x5340`: C payload `.text` (`probe.c`).
+- `0x4A00..0x5340`: our C code `.text` (`probe.c`).
 - Total code slot footprint: 2,880 bytes (`0x4800..0x5340`), using 20.1% of the 14,320-byte capacity.
 
 ### Mailbox (0x930F20..0x930F80, 96 bytes)

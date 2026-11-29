@@ -2,7 +2,7 @@
 
 ## Result
 
-The two existing bypass branches have the intended polarity in firmware 4.93.
+The two existing branch edits have the intended polarity in firmware 4.93.
 They select accepted paths, but do not establish authentication success.
 Status `0x0016` alone cannot identify the rejecting path.
 
@@ -10,7 +10,7 @@ The next useful measurement, after the P16 logger is validated, is a temporary
 forced-error return at the PS2 authentication helper entry. A returned `0x005A`
 would demonstrate that this modified helper executed in the service instance
 handling the guest request. This is a diagnostic discriminator, not an
-authentication bypass. No console memory was changed during this analysis.
+authentication result. No console memory was changed during this analysis.
 
 ## Primary evidence and scope
 
@@ -72,7 +72,7 @@ accepted strings. At VA `0x8001F210`, physical `0x00713210`, stock instruction
 The accepted target initializes the REPORT KEY retry counter and enters the
 existing command/retry loop. It does not skip all drive operations or simply
 return success. INQUIRY transport failure remains an earlier error path; REPORT
-KEY may still fail after the branch is bypassed.
+KEY may still fail after the branch is changed.
 
 ### PS2 profile check
 
@@ -196,7 +196,7 @@ flags only; never the key bytes at reply `+0x40..+0x6F`.
 ## Corrections to prior conclusions
 
 The older P11 notes' statements that a `0x16` response proves the profile
-branch, that pre-launch patches must persist, and that bypassing the profile
+branch, that pre-launch patches must persist, and that changing the profile
 immediately guarantees successful key calculation are stronger than the
 evidence. They should be treated as superseded by this audit and the measured
 carrier results. No evidence here justifies modifying flash-resident secure

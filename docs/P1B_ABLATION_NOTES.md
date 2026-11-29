@@ -26,13 +26,13 @@
 ## 1. Suspect Audit (PC Analysis)
 
 ### Difference Inventory between P1a and P1b
-1. **Payload Execution (`src/probe.c`)**:
+1. **Added Code Execution (`src/probe.c`)**:
    - P1a only calls `repo_read` (LV1 91). It never issues device open/close calls.
    - P1b calls `repo_read` (LV1 91) identically, but if `rom_count >= 1`, issues `lv1_open_device(rom_bus_id, rom_dev_id, 0)` (LV1 170). If open succeeds (rc == 0), it issues `lv1_close_device(rom_bus_id, rom_dev_id)` (LV1 171).
    - P1b corrects the HDD control scan from P1a to explicitly check `bus == 4 && d_type == 0 && d_port == 2`.
 2. **Linker & Code Slot Reservation (`0x4800..0x7FF0`)**:
-   - P1a placed trampolines `repo_read` (0x4840) and `entry_menu` (0x4880), with C payload at `0x4900..0x4F30` (1,776 bytes).
-   - P1b added leaf wrappers `lv1_open_device` (0x4820) and `lv1_close_device` (0x4830), with C payload at `0x4900..0x50E8` (2,280 bytes).
+   - P1a placed trampolines `repo_read` (0x4840) and `entry_menu` (0x4880), with our C code at `0x4900..0x4F30` (1,776 bytes).
+   - P1b added leaf wrappers `lv1_open_device` (0x4820) and `lv1_close_device` (0x4830), with our C code at `0x4900..0x50E8` (2,280 bytes).
    - Both fit well inside the 14,320-byte code slot reservation.
 3. **Mailbox Layout (`0x930F20..0x930F80`, 96 bytes)**:
    - P1a used all 32-bit (`u32`) and 64-bit (`u64`) fields, accessed exclusively with `stw` (op 36) and `std` (op 62).
