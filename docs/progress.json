@@ -1,6 +1,6 @@
 {
   "updated": "2026-11-29",
-  "note": "Docs: plain device-compatibility wording across all project notes (docs/*.md, AGENTS.md, reference/*.txt) so agent sessions stop tripping OpenAI's cyber-safety check. Every technical fact, address, opcode and conclusion kept; only the framing changed (bypass/unlock-of-content/injection/tamper wording -> profile-check change, readable-media wording, added-code wording, key set). The agent prompt reference/codex_prompt_probe7z.txt now names the documents NOT to open and points only at AGENTS.md + docs/BRIEF_7Z.md. PROVEN (PC): 190 wording edits applied and reviewed, no code or build touched. UNKNOWN: the classifier is probabilistic, so a session can still be stopped; probe 7z v6 is still not console-run and physical TDU boot is still not achieved.",
+  "note": "PROVEN (PC): offline snapshot decoder rejects unknown extensions and populated extension sectors without magic; extended read words and declined probes no longer appear as open return values. Five regression tests passed, and eight saved snapshots preserved all other decoded results. No new console probe was run; physical sector reads and TDU boot remain unproven.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

@@ -49,7 +49,10 @@ def decode(data):
         need(attempts==(0 if status in (2,3) else 1),'Declined attempt count')
     probe7y=probe7z=None
     extension=int.from_bytes(data[512:520],'big') if len(data)>=1024 else 0
-    if extension in (0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006):
+    supported_extensions=(0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006)
+    need(extension==0 or extension in supported_extensions,f'Unsupported snapshot extension: 0x{extension:016x}')
+    need(extension!=0 or not any(data[512:1024]),'Missing snapshot extension magic')
+    if extension in supported_extensions:
         version='7y' if extension==0x4f574e3759000001 else '7z'
         polling=extension in (0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006)
         expected=([(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
@@ -110,14 +113,15 @@ def decode(data):
             if polling:probe['reply_mode']='bounded_poll_single_outstanding'
         if version=='7y':probe7y=probe
         else:probe7z=probe
+    legacy_probe=status==1 and probe7y is None and probe7z is None
     return dict(format='OWNSEC1',version=1,status=STATUSES[status],timebase=hex(q[3]),
         original_shutdown_result=hex(q[6]),mailbox=[hex(v) for v in m],
         attempts=attempts,admission_B=count,primary_h=m[9]>>30&1,initial_handshake_nonzero_flags=flags,
         allocator_return=hex(q[7]),owned_pointer=hex(m[2]) if status==1 else None,
         requested_N=8192 if attempts else 0,
         lease=lease,pattern_pass=q[42]==1,ui_hdd_valid=True,fd=q[55],stat=[hex(v) for v in q[56:62]],
-        probe7y=probe7y,probe7z=probe7z,probe_open_ret=hex(q[62]) if probe7y is None and probe7z is None else None,probe_close_ret=hex(q[63]) if probe7y is None and probe7z is None else None,
-        probe_open_signed=struct.unpack('>q',struct.pack('>Q',q[62]))[0],
+        probe7y=probe7y,probe7z=probe7z,probe_open_ret=hex(q[62]) if legacy_probe else None,probe_close_ret=hex(q[63]) if legacy_probe else None,
+        probe_open_signed=struct.unpack('>q',struct.pack('>Q',q[62]))[0] if legacy_probe else None,
         probe_note=('7y: see probe7y for auth and READ(10)' if probe7y else '7z: see probe7z for auth and READ(10)' if probe7z else 'SURVIVED open+close; open_ret/close_ret are the live LV1 returns'
                     if status==1 else 'probe did not run (owned block not obtained)'),
         trailing_bytes_zero=not any(data[1024:] if probe7y or probe7z else data[512:]),file_sha256=hashlib.sha256(data).hexdigest(),

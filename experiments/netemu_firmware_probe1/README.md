@@ -47,6 +47,22 @@ guards preserve stock behavior on failed prerequisites, but optical/service
 calls can still hang or power off. Always restore stock netemu through
 `tools/install_netemu.ps1` before another PS2 launch.
 
+## Offline snapshot checks
+
+Run `python -I experiments/netemu_firmware_probe1/test_decode_snapshot.py`.
+The tests use synthetic metadata and need no console, firmware, or game data.
+Unknown extension versions and populated extension sectors with missing magic
+are rejected rather than interpreted as legacy open/close evidence. Extended
+snapshots keep their captured read word in `read_first8`; their
+`probe_open_signed` is null. Declined allocations have null open/close fields.
+
+**PROVEN (PC, 2026-11-29):** five regression tests passed. Eight saved PC and
+console snapshots retained all decoded results except those corrected return
+fields. The private comparison receipt is
+`local_only/owned_control/decoder_regression_20261129.json`.
+**UNKNOWN:** physical TDU boot; this decoder change supplies no new console
+read evidence.
+
 ## Sequence and owned layout
 
 After the existing allocator/epoch/context checks, the probe enumerates/opens

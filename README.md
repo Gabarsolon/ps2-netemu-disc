@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-29. Docs: plain device-compatibility wording across all project notes (docs/*.md, AGENTS.md, reference/*.txt) so agent sessions stop tripping OpenAI's cyber-safety check. Every technical fact, address, opcode and conclusion kept; only the framing changed (bypass/unlock-of-content/injection/tamper wording -&gt; profile-check change, readable-media wording, added-code wording, key set). The agent prompt reference/codex_prompt_probe7z.txt now names the documents NOT to open and points only at AGENTS.md + docs/BRIEF_7Z.md. PROVEN (PC): 190 wording edits applied and reviewed, no code or build touched. UNKNOWN: the classifier is probabilistic, so a session can still be stopped; probe 7z v6 is still not console-run and physical TDU boot is still not achieved._
+_Last update: 2026-11-29. PROVEN (PC): offline snapshot decoder rejects unknown extensions and populated extension sectors without magic; extended read words and declined probes no longer appear as open return values. Five regression tests passed, and eight saved snapshots preserved all other decoded results. No new console probe was run; physical sector reads and TDU boot remain unproven._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
