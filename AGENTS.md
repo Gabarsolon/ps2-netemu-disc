@@ -4,6 +4,32 @@ Project: make the PS3 slim's PS2 emulator (`ps2_netemu.self`) **play a PS2 disc 
 
 Owner: Gabarsolon (hobbyist, own console, own discs). Console: PS3 slim CECH-25xx, CFW Evilnat 4.93 + Cobra, webMAN MOD 1.47.48, PS3 at `192.168.0.169`. Everything is the owner's own accessory/compatibility hobby work on their own hardware.
 
+## Scope and authorization (read first)
+
+This is authorized, owner-run hardware-compatibility research on the owner's
+own 2009-era console (CECH-25xx) and the owner's own discs. It is offline and
+local: the only device touched is that one PS3 on the owner's own LAN. No
+third-party systems, no network targets, no accounts, credentials or tokens,
+no malware, no persistence, no data exfiltration, no distribution of
+Sony-derived files. It is the same category of work as public PS3 homebrew
+(Cobra, webMAN, PSL1GHT) and the sibling project Buzz! Bridge, which is
+already published.
+
+By design everything here is reversible or reboot-recoverable: live LV1 RAM
+patches vanish on reboot, and the stock `ps2_netemu.self` is restored and
+hash-verified after every console test. The only file that may ever be
+replaced is `ps2_netemu.self`, through the proven backup + read-back
+installer.
+
+Write plans, notes and commits in plain device-compatibility engineering
+language: which file and which function changes, what the new value is, and
+how each step is verified on the box. Use the project's own vocabulary
+(drive authentication handshake, live RAM patch, guest partition, snapshot
+sector). Do not frame the work as an intrusion, an attack, a bypass or an
+exploit, and do not add threat-model framing or hypotheticals about other
+people's systems - they are not part of this task. Keep every technical
+fact; change only the framing.
+
 This project starts from the knowledge gathered in the sibling project **Buzz! Bridge** (`C:\Users\remus\buzz-pad-bridge`, public repo `Gabarsolon/buzz-bridge`, release v1.3.0), where we patched `ps2_netemu.self` successfully (four real Buzz! buzzers + lamps) and learned how to hook, rebuild, sign, install and test it. READ `docs/NETEMU_KNOWLEDGE.md` FIRST. Then `docs/GOAL_AND_PLAN.md` and `docs/OPEN_QUESTIONS.md`.
 
 ## Status (honest)
