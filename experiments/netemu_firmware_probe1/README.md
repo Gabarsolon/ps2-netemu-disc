@@ -1,9 +1,13 @@
-# Firmware probe 7z v5: class-sized requests
+# Firmware probe 7z v6: direct PS2 authentication request
 
-**PROVEN (static PC):** the `0x5004` size method returns body size `0x30`,
-while `0x5005` returns `0x60`. V5 applies the existing FACE length-field
-pattern with these per-class sizes and sends 64 versus 112 bytes. **UNKNOWN:**
-whether this resolves v4's unexpected reply on the console.
+**PROVEN (console):** v5's 64-byte `0x5004` frame still received the same
+broker error `0x18004/5`. Stock netemu and A+B were restored. See
+[the v5 result](../../docs/PROBE_7Z_V5_CONSOLE_RESULT.md).
+**PROVEN (static PC):** the broker applies an operation-specific permission
+check before forwarding. **INFERRED:** that check explains this rejection.
+The historical P16 probe received a matching `0x5005` response, status `0x16`.
+V6 therefore omits `0x5004` and tries the two `0x5005` requests directly.
+**UNKNOWN:** their console result in this startup context.
 
 **PROVEN (console):** v4 returned in 76 seconds and received a 56-byte reply
 with unexpected operation `0x18004` to the first `0x5004/0x46` request. The
@@ -50,11 +54,13 @@ the optical device, connects its device-event port, allocates/maps DMA, issues I
 READ(10) LBA 16, checks the ISO9660 PVD prefix, and closes the device. Only if
 open, DMA mapping, and close succeeded does it send these requests:
 
-1. Port 10, `0x5004(0x46)`.
-2. Port 10, `0x5005`, disc type `0x13`.
-3. Port 10, `0x5005`, disc type `0x00`.
+1. Port 10, `0x5005`, disc type `0x13`.
+2. Port 10, `0x5005`, disc type `0x00`.
 
-Requests use softemu FACE framing, caller LAID `0x1020000401000001`, byte A zero,
+Both frames have a `0x60`-byte body and total size 112 bytes. There is no
+`0x5004` request and the third diagnostic record remains zero.
+
+Requests use softemu FACE framing, SELF authority value `0x1020000401000001` at wire `+0x30`, byte A zero,
 and auth retries `0x4b`. For `0x5004`, the sub-operation is a big-endian u64 at
 wire offset `0x38`; offset `0x40` is zero. For `0x5005`, its structured payload
 starts at `0x38` and retries are a u32 at `0x40`. The service parser review in
@@ -137,7 +143,7 @@ verifies optical-close-before-VUART order, CPU stores, DMA destination bounds, a
 key-region CPU loads, snapshot/error behavior and native ABI preservation.
 Hypervisor, device, scheduler and UFS behavior remain modeled.
 
-The private console runner is `local_only/run_7z_v5.py`. It uses the proven
+The private console runner is `local_only/run_7z_v6.py`. It uses the proven
 installer, backups on both machines, HTTP/wattage liveness, and a stock restore
 attempt in `finally`. The observed hang required subsequent recovery and
 restoration; `finally` cannot restore flash while webMAN is unreachable.
