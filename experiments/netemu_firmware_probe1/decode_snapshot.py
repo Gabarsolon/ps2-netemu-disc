@@ -49,18 +49,21 @@ def decode(data):
         need(attempts==(0 if status in (2,3) else 1),'Declined attempt count')
     probe7y=probe7z=None
     extension=int.from_bytes(data[512:520],'big') if len(data)>=1024 else 0
-    if extension in (0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003):
+    if extension in (0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004):
         version='7y' if extension==0x4f574e3759000001 else '7z'
+        polling=extension==0x4f574e375a000004
         expected=([(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
                   if version=='7y' else [(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)] if int.from_bytes(data[520:528],'big')==3 else [])
         x=struct.unpack('>64Q',data[512:1024])
+        if polling:
+            expected=[(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)][:x[1]] if x[1]<=3 else []
         need(status==1 and x[1]==len(expected) and x[2]==m[5],version+' extension count/boot mismatch')
         need(x[3]&0xfffffff8==0,version+' reserved flags')
         if version=='7z':
-            gate=bool(x[3]&1) and (extension!=0x4f574e375a000003 or x[55]==0)
+            gate=bool(x[3]&1) and (extension not in (0x4f574e375a000003,0x4f574e375a000004) or x[55]==0)
             need(gate==bool(expected),version+' request gate mismatch')
         records=[]
-        kinds={1:'write_error',2:'short_write',3:'read_error',4:'timeout' if version=='7y' else 'short_reply',5:'wrong_reply',6:'reply_ok',7:'oversized_read'}
+        kinds={1:'write_error',2:'short_write',3:'read_error',4:'timeout' if version=='7y' or polling else 'short_reply',5:'wrong_reply',6:'reply_ok',7:'oversized_read'}
         for i,(port,op,param) in enumerate(expected):
             r=x[4+12*i:16+12*i]; header=struct.pack('>8Q',*r[4:])
             need(r[0]==port<<48|op<<32|param,version+' request identity/order mismatch')
@@ -70,19 +73,23 @@ def decode(data):
             reply_flags=header[0x38] if length>=0x39 else None
             need(r[3]&0xffff==(st or 0) and r[3]>>16&255==(reply_flags or 0),version+' parsed status/flags mismatch')
             if kind==6:
+                need(length==(0x38 if op==0x5004 else 0x70),version+' incomplete successful reply')
                 need(header[:4]==bytes.fromhex('0000face') and int.from_bytes(header[0x10:0x18],'big')==op,version+' reply identity')
             records.append(dict(port=port,op=hex(op),param=hex(param),result=kinds[kind],
                 write_status=struct.unpack('>i',struct.pack('>I',r[1]>>32))[0],write_bytes=r[1]&0xffffffff,
                 read_status=struct.unpack('>i',struct.pack('>I',r[2]>>32))[0],reply_bytes=length,
                 status=None if st is None else hex(st),flags=None if reply_flags is None else hex(reply_flags),
                 header_00_3f=header.hex()))
+        if polling and records:
+            need(all(r['result']=='reply_ok' for r in records[:-1]),'7z overlapping request sequence')
+            need(len(records)==3 or records[-1]['result']!='reply_ok','7z completed prefix stopped unexpectedly')
         probe=dict(auth_before_open=version=='7y',requests=records,
             open_status=struct.unpack('>i',struct.pack('>I',x[3]>>32))[0],
             dma_mapped=bool(x[3]&1),first_word_changed=bool(x[3]&2),pvd_signature=bool(x[3]&4),
             read_status=hex(q[63]),read_first8=hex(q[62]),
             content_proven=bool(x[3]&4) and q[63]==0 and q[62]>>8==0x01434430303101)
-        if extension in (0x4f574e375a000002,0x4f574e375a000003):
-            polled=extension==0x4f574e375a000003
+        if extension in (0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004):
+            polled=extension in (0x4f574e375a000003,0x4f574e375a000004)
             masks=(0,35,43,59) if polled else (0,39,47,63)
             need(x[48]==0x5052455130303031 and x[49] in masks,'7z prerequisite schema')
             mask=x[49]
@@ -98,6 +105,7 @@ def decode(data):
             for field,index,bit in [('irq_event',51,2),('irq_plug',52,4),('map',54,16),('close',55,32)]:
                 probe['prerequisites'][field+'_raw']=hex(x[index]) if mask&bit else None
             probe['completion_mode']='polled_no_guest_irq_claim' if polled else 'guest_irq_9_attempt'
+            if polling:probe['reply_mode']='bounded_poll_single_outstanding'
         if version=='7y':probe7y=probe
         else:probe7z=probe
     return dict(format='OWNSEC1',version=1,status=STATUSES[status],timebase=hex(q[3]),

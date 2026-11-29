@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-29. PROVEN (console): 7z v3 completes the polled optical path without claiming IRQ 9: event connection, DMA allocation/mapping and close succeed. READ(10) first bytes remain INQUIRY data. Three VUART writes accepted, but immediate reads return zero bytes; no auth status available. Clean XMB return in 73 s and stock netemu/A+B restored. PROVEN (PC): 208 cases, all 241 stores. Next: bounded reply polling with one outstanding request. TDU boot not achieved._
+_Last update: 2026-11-29. PROVEN (console): 7z v4 bounded receive obtains 56 bytes after the first request, but reply operation is 0x18004 rather than 0x5004; sequence correctly stops before both 0x5005 requests. Polled DMA/commands still work, no PVD. Clean XMB return in 76 s; stock netemu/A+B restored. PROVEN (PC): 213 cases and all 255 stores. Static review finds 0x5004 has a 0x30-byte body versus 0x5005's 0x60; tracing envelope lengths before fixing sender. TDU boot not achieved._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

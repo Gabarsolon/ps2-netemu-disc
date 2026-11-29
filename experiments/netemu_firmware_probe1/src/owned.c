@@ -106,7 +106,7 @@ static __attribute__((noinline)) u64 run_atapi(
     return (hi<<32)|(res&0xffffffffULL);
 }
 
-/* PROBE 7z: one bounded VUART auth read AFTER optical close. All request/reply/
+/* PROBE 7z: bounded VUART reply collection AFTER optical close. All request/reply/
  * diagnostic storage is inside the admitted 8192-byte allocation. The CPU
  * copies only reply [0,0x40); key regions [0x40,0x70) are never loaded. */
 static __attribute__((noinline)) void build_vuart(u64 a,u64 op,u64 a38,u64 a40) {
@@ -141,10 +141,17 @@ static __attribute__((noinline)) u64 vuart_auth(
     u64 tot=0, last=0, kind=1;
     if ((wr>>32)==0 && (u32)wr==0x70) {
         u64 wanted=op==0x5004?0x38:0x70;
-        last=lv1_read_virtual_uart(port,ob_lpar+0x200,wanted);
-        if ((last>>32)!=0) kind=3;
-        else if ((u32)last>wanted) kind=7;
-        else { tot=(u32)last; kind=tot==wanted?6:4; }
+        u64 t0=__builtin_readcyclecounter();
+        kind=4;
+        for (u32 i=0;i<200000;++i) {
+            last=lv1_read_virtual_uart(port,ob_lpar+0x200+tot,wanted-tot);
+            if ((last>>32)!=0) { kind=3; break; }
+            u64 count=(u32)last;
+            if (count>wanted-tot) { kind=7; break; }
+            tot+=count;
+            if (tot==wanted) { kind=6; break; }
+            if (__builtin_readcyclecounter()-t0>=2ULL*79800000ULL) break;
+        }
     } else if ((wr>>32)==0) kind=2;
     dcache_flush(rep,1);
     /* Only fully received status/flags are interpreted. No key-region reads. */
@@ -162,7 +169,7 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path,u64 requests) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a000003ULL; /* OWN7Z v3: polled completion */
+    l[0xc00/8]=0x4f574e375a000004ULL; /* OWN7Z v4: one outstanding request */
     l[0xc08/8]=requests; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 
@@ -258,13 +265,21 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                 closed=lv1_close_device(bus,dev); called|=32;
             }
             u64 auth_ready=opened==0 && (path&1) && closed==0;
+            u64 requests=0;
             if (auth_ready) {
-                (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x46,alloc+0xc20);
-                (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
-                (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xce0);
+                requests=1;
+                u64 reply=vuart_auth(alloc,ob_lpar,10,0x5004,0x46,alloc+0xc20);
+                if ((reply>>56)==6) {
+                    requests=2;
+                    reply=vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
+                    if ((reply>>56)==6) {
+                        requests=3;
+                        (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xce0);
+                    }
+                }
             }
             probe_prerequisites(alloc+0xd80,called,port,cret,pret,dma,mret,closed);
-            probe_store(alloc,data8,read_status,boot,((u64)(u32)opened<<32)|path,auth_ready?3:0);
+            probe_store(alloc,data8,read_status,boot,((u64)(u32)opened<<32)|path,requests);
         }
     }
     if (!empty()) return result;

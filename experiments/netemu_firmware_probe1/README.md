@@ -1,4 +1,15 @@
-# Firmware probe 7z v3: polled optical completion
+# Firmware probe 7z v4: bounded reply collection
+
+**PROVEN (console):** v4 returned in 76 seconds and received a 56-byte reply
+with unexpected operation `0x18004` to the first `0x5004/0x46` request. The
+identity guard stopped both later requests. No PVD was observed. Stock netemu
+and A+B RAM values were restored and verified. See
+[the v4 result](../../docs/PROBE_7Z_V4_CONSOLE_RESULT.md).
+
+The receiver has a per-request 2-second timebase budget and 200,000-read cap.
+It keeps one request outstanding and stops on transport error, incomplete
+reply, oversized count, or mismatched identity. Port 10 and the proven v3
+polled optical path are retained; there is no receive-ring drain or port 2.
 
 **PROVEN (console):** v3 returned cleanly in 73 seconds. DMA mapped and
 commands completed without a guest IRQ claim. READ(10)'s first word remained
@@ -44,7 +55,9 @@ wire offset `0x38`; offset `0x40` is zero. For `0x5005`, its structured payload
 starts at `0x38` and retries are a u32 at `0x40`. The service parser review in
 [the wire-format note](../../docs/PROBE_7Z_WIRE_FORMAT.md) establishes this
 distinction. There is no receive-ring drain or port-2 request.
-Each full write permits one read; a short read is recorded without retry.
+Each full write permits bounded reads into the remaining receive scratch.
+The next request is sent only after the entire correctly identified reply.
+An error or timeout preserves the received prefix and stops further requests.
 Failed prerequisites skip dependent commands. ATAPI polls have iteration limits.
 An individual hypercall can still block. READ(10) precedes these requests, so
 this probe cannot establish whether a successful handshake enables later reads.
@@ -75,8 +88,8 @@ write is the extension written at file offset 512.
 
 The extension is 64 big-endian u64 words:
 
-- Words 0..3: magic/version `0x4f574e375a000003`, request count 3 (or 0 when
-  the optical prerequisites failed), matching
+- Words 0..3: magic/version `0x4f574e375a000004`, actual request count 0..3
+  (zero when optical prerequisites failed), matching
   startup boot TB, and `(u32)open_status << 32 | path_flags`.
 - Path flags: bit 0 DMA mapped, bit 1 first word changed from INQUIRY,
   bit 2 PVD prefix matched with successful READ(10).
@@ -84,7 +97,7 @@ The extension is 64 big-endian u64 words:
   `(port << 48) | (opcode << 32) | parameter`, packed write status/length,
   packed read status/total length, result, and eight safe header words.
 - Result: kind in bits 56..63, flags byte in bits 16..23, status u16 in 0..15.
-  Kinds: 1 write error, 2 short write, 3 read error, 4 short reply, 5 wrong reply,
+  Kinds: 1 write error, 2 short write, 3 read error, 4 timeout, 5 wrong reply,
   6 complete reply, 7 oversized read count.
 - Words 48..55: `PREQ0001`, call mask, event port, IRQ-event result, IRQ-plug
   result, DMA address, mapping result, close result. Mask bits 0..5 identify
@@ -119,7 +132,7 @@ verifies optical-close-before-VUART order, CPU stores, DMA destination bounds, a
 key-region CPU loads, snapshot/error behavior and native ABI preservation.
 Hypervisor, device, scheduler and UFS behavior remain modeled.
 
-The private console runner is `local_only/run_7z_v3.py`. It uses the proven
+The private console runner is `local_only/run_7z_v4.py`. It uses the proven
 installer, backups on both machines, HTTP/wattage liveness, and a stock restore
 attempt in `finally`. The observed hang required subsequent recovery and
 restoration; `finally` cannot restore flash while webMAN is unreachable.
