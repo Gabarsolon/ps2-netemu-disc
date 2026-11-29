@@ -1,6 +1,6 @@
 {
   "updated": "2026-11-29",
-  "note": "PROVEN (PC): direct-disc s1_read now clamps oversized requests without overflow, rejects unrepresentable counts and sector addresses plus wrapping destination ranges, and reports failed first transfers as errors. Twelve tests of the host-compiled C reader passed with synthetic sectors and buffer fences. PROVEN (console, read-only): HTTP 200 and installed stock netemu hash verified. UNKNOWN: physical sector delivery and TDU boot; this source change has not been built into a SELF or installed.",
+  "note": "7z v7 console: clean XMB return, snapshot written. Guest drive-auth DENIED: 5004/0x46 -> status 0x0005 (GameOS gets 0x5A), 5005/0x13 and 5005/0x00 -> status 0x16 flags 0 (no key). Handshake from the netemu guest does not grant a disc key; consistent with the device-assignment wall. Stock netemu restored+verified.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

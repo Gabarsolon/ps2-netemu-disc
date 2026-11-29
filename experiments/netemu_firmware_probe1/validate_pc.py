@@ -265,8 +265,8 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert self.write_rc==512 and self.status()==1 and len(self.sectors)==1
                                 assert sec==self.rd(self.native_return+0xc00,512)
                                 expected_count=len(self.vuart_requests)
-                                assert (1<=expected_count<=2) if q[3]&1 and q[55]==0 else expected_count==0
-                                assert q[:3]==(0x4f574e375a000006,expected_count,self.q(MAIL+40))
+                                assert (1<=expected_count<=3) if q[3]&1 and q[55]==0 else expected_count==0
+                                assert q[:3]==(0x4f574e375a000007,expected_count,self.q(MAIL+40))
                                 assert len(self.vuart_requests)==expected_count
                                 assert q[48]==0x5052455130303031
                             self.sectors.append(sec); self.ret(self.write_rc)
@@ -319,7 +319,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert self.q(vu+0x38)==(param<<48 if op==0x5005 else param)
                                 assert self.q(vu+0x40)==(0x4b00000000 if op==0x5005 else 0)
                                 self.vuart_requests.append((vuport,op,param))
-                                assert self.vuart_requests==[(10,0x5005,0x13),(10,0x5005,0)][:len(self.vuart_requests)]
+                                assert self.vuart_requests==[(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)][:len(self.vuart_requests)]
                                 packet=bytearray(0x38 if op==0x5004 else 0x70)
                                 struct.pack_into('>I',packet,0,0xFACE if not getattr(self,'bad_magic',False) else 0xdead)
                                 struct.pack_into('>Q',packet,0x10,getattr(self,'vu_reply_op',op))
@@ -505,13 +505,18 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             assert m.phase()==4 and len(m.sectors)==2
             q=struct.unpack('>64Q',m.sectors[0]); assert q[23]==0x2000 and q[26]==P+a-E
             assert q[7]==a
-            assert getattr(m,"sc1_calls",0)==14 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
+            assert getattr(m,"sc1_calls",0)==16 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
             assert q[42]==1 and q[47:53]==(0x30700d0,0x949cb8,3,0,0,0)
             assert q[62:]==(0,0), tuple(map(hex,q[62:]))
             records=struct.unpack('>64Q',m.sectors[1])
             assert records[48:56]==(0x5052455130303031,59,0x55,0,MASK,0x5000000,0,0)
-            assert not any(records[28:48]), "Unused third record must remain zero"
-            for i in range(2):
+            assert not any(records[40:48]), "Record gap before trailer must remain zero"
+            # Record 0 = 5004/0x46: 0x38-byte reply, no flags byte, status 0x1234.
+            r0=records[4:16]
+            assert r0[0]==(10<<48)|(0x5004<<32)|0x46 and r0[2]==0x38
+            assert r0[3]==(6<<56)|0x1234
+            # Records 1,2 = 5005/0x13 and 5005/0: 0x70-byte reply, flags 0xa7, status 0x16.
+            for i in (1,2):
                 r=records[4+12*i:16+12*i]
                 assert r[2]==0x70
                 assert r[3]==(6<<56)|(0xa7<<16)|0x16
@@ -531,25 +536,27 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             return struct.unpack('>64Q',m.sectors[1])
         def fragments(m):
             q=probe_case(m,fragment=7)
-            print('FRAGMENT RECORDS',[hex(q[7+12*i]) for i in range(2)],m.vuart_requests,flush=True)
+            print('FRAGMENT RECORDS',[hex(q[7+12*i]) for i in range(3)],m.vuart_requests,flush=True)
             (OUT/'pc_fragments_snapshot.bin').write_bytes(b''.join(m.sectors))
-            assert all(q[7+12*i]>>56==6 for i in range(2)),([hex(q[7+12*i]) for i in range(2)],m.vuart_requests)
+            assert all(q[7+12*i]>>56==6 for i in range(3)),([hex(q[7+12*i]) for i in range(3)],m.vuart_requests)
         case('vuart_fragmented_bounded_collection',fragments)
         def delayed(m):
             q=probe_case(m,vu_empty_reads=4)
-            assert q[1]==2 and all(q[7+12*i]>>56==6 for i in range(2))
+            assert q[1]==3 and all(q[7+12*i]>>56==6 for i in range(3))
         case('vuart_empty_reads_then_reply',delayed)
         def partial_timeout(m):
+            # Every reply stalls after 7 bytes; all three requests time out on a prefix.
             q=probe_case(m,fragment=7,vu_stop_after=7)
-            assert q[1]==1 and q[7]>>56==4 and q[6]&0xffffffff==7
-            assert len(m.vuart_requests)==1 and not any(q[16:40])
-        case('vuart_partial_reply_timeout_stops_prefix',partial_timeout)
+            assert q[1]==3 and all(q[7+12*i]>>56==4 for i in range(3))
+            assert q[6]&0xffffffff==7 and len(m.vuart_requests)==3
+        case('vuart_partial_reply_timeout_all',partial_timeout)
         for fail_at in (2,):
             def stopped(m,fail_at=fail_at):
+                # All three requests are still sent; only request `fail_at` write-fails.
                 q=probe_case(m,vu_write_error=-4,vu_write_fail_at=fail_at)
-                assert q[1]==fail_at and len(m.vuart_requests)==fail_at
-                assert all(q[7+12*i]>>56==6 for i in range(fail_at-1))
-                assert q[7+12*(fail_at-1)]>>56==1 and not any(q[4+12*fail_at:40])
+                assert q[1]==3 and len(m.vuart_requests)==3
+                for i in range(3):
+                    assert q[7+12*i]>>56==(1 if i==fail_at-1 else 6)
             case('vuart_write_failure_at_request_'+str(fail_at),stopped)
         for label,settings,kind in [
             ('timeout',{'vu_timeout':True},4),('read_error',{'vu_read_error':-6},3),
@@ -557,8 +564,8 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             ('bad_magic',{'bad_magic':True},5),('unexpected_operation',{'vu_reply_op':0x18004},5),('oversized_read',{'vu_read_count_override':0x71},7)]:
             def check(m,settings=settings,kind=kind):
                 q=probe_case(m,**settings)
-                assert q[1]==1 and q[7]>>56==kind and len(m.vuart_requests)==1
-                assert not any(q[16:40])
+                assert q[1]==3 and len(m.vuart_requests)==3
+                assert all(q[7+12*i]>>56==kind for i in range(3))
             case('vuart_'+label,check)
         def content(m):
             q=probe_case(m,disc_content=True)

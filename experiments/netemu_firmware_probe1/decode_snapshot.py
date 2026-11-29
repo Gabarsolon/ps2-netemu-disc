@@ -49,12 +49,12 @@ def decode(data):
         need(attempts==(0 if status in (2,3) else 1),'Declined attempt count')
     probe7y=probe7z=None
     extension=int.from_bytes(data[512:520],'big') if len(data)>=1024 else 0
-    supported_extensions=(0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006)
+    supported_extensions=(0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006,0x4f574e375a000007)
     need(extension==0 or extension in supported_extensions,f'Unsupported snapshot extension: 0x{extension:016x}')
     need(extension!=0 or not any(data[512:1024]),'Missing snapshot extension magic')
     if extension in supported_extensions:
         version='7y' if extension==0x4f574e3759000001 else '7z'
-        polling=extension in (0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006)
+        polling=extension in (0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006,0x4f574e375a000007)
         expected=([(10,0x5004,2),(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0),(2,0x5005,0x13)]
                   if version=='7y' else [(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)] if int.from_bytes(data[520:528],'big')==3 else [])
         x=struct.unpack('>64Q',data[512:1024])

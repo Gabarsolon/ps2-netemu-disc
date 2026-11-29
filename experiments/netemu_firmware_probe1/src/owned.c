@@ -171,7 +171,7 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path,u64 requests) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a000006ULL; /* OWN7Z v6: direct 5005, no 5004 */
+    l[0xc00/8]=0x4f574e375a000007ULL; /* OWN7Z v7: 5004/46 + two 5005, all captured */
     l[0xc08/8]=requests; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 
@@ -269,14 +269,13 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
             u64 auth_ready=opened==0 && (path&1) && closed==0;
             u64 requests=0;
             if (auth_ready) {
-                requests=1;
-                /* Broker permission is per operation. An earlier console run
-                 * received a matching 5005 response; do not require 5004. */
-                u64 reply=vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc20);
-                if ((reply>>56)==6) {
-                    requests=2;
-                    (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xc80);
-                }
+                /* BRIEF 7z §7.4: send the drive-auth sub-op 0x46 that a GameOS
+                 * call proved returns 0x5A, then the two structured 5005 frames.
+                 * All on port 10, unconditional + bounded, one record each.
+                 * Packed kinds: 5004/46 in 16..23, 5005/13 in 8..15, 5005/00 in 0..7. */
+                (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x46,alloc+0xc20); requests++;
+                (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80); requests++;
+                (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xce0); requests++;
             }
             probe_prerequisites(alloc+0xd80,called,port,cret,pret,dma,mret,closed);
             probe_store(alloc,data8,read_status,boot,((u64)(u32)opened<<32)|path,requests);

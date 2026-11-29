@@ -6,9 +6,10 @@ slim (CECH-25xx, Evilnat 4.93 + Cobra, webMAN MOD 1.47.48, console
 This is authorized, owner-run hardware-compatibility research on the owner's
 own 2009-era console and the owner's own discs. Offline and local: the only
 device touched is that one PS3 on the owner's own LAN. No third-party systems,
-no network targets, no accounts or credentials, no malware, no persistence, no copying of data off the console, no distribution of Sony-derived files. It is the same
-category of work as public PS3 homebrew (Cobra, webMAN, PSL1GHT) and the
-sibling project Buzz! Bridge, which is already published. Every change here is
+no network targets, no accounts or credentials, no malware, no persistence, no
+copying of data off the console, no distribution of Sony-derived files. It is
+the same category of work as public PS3 homebrew (Cobra, webMAN, PSL1GHT) and
+the sibling project Buzz! Bridge, which is already published. Every change here is
 reversible or reboot-recoverable by design, and the stock file is restored and
 hash-verified after every console test.
 
