@@ -1,6 +1,6 @@
 {
-  "updated": "2026-11-29",
-  "note": "7z v7 console: clean XMB return, snapshot written. Guest drive-auth DENIED: 5004/0x46 -> status 0x0005 (GameOS gets 0x5A), 5005/0x13 and 5005/0x00 -> status 0x16 flags 0 (no key). Handshake from the netemu guest does not grant a disc key; consistent with the device-assignment wall. Stock netemu restored+verified.",
+  "updated": "2026-11-30",
+  "note": "v8 console: corrected ps3dm drive-auth (0x5004/0x29, right laid/paid) -> SS status 5, identical to malformed 7z. Auth-request format is NOT the wall. ROOT CAUSE (Cobra patch_ps2emu_entry): LV1 de-auths the drive on the GameOS->netemu LPAR transition; Cobra keeps-auth (li r3,0x29) only for HW/GX, skips netemu. PATCH E found+live-verified: LV1 0x165b54 38600002->38600029. Next: A+B+E + optical read.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

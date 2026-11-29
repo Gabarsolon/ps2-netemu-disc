@@ -266,7 +266,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert sec==self.rd(self.native_return+0xc00,512)
                                 expected_count=len(self.vuart_requests)
                                 assert (1<=expected_count<=3) if q[3]&1 and q[55]==0 else expected_count==0
-                                assert q[:3]==(0x4f574e375a000007,expected_count,self.q(MAIL+40))
+                                assert q[:3]==(0x4f574e375a000008,expected_count,self.q(MAIL+40))
                                 assert len(self.vuart_requests)==expected_count
                                 assert q[48]==0x5052455130303031
                             self.sectors.append(sec); self.ret(self.write_rc)
@@ -314,12 +314,12 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert self.q(vu)==0x0000FACE00005000 and self.q(vu+0x10) in (0x5004,0x5005)
                                 body=0x30 if self.q(vu+0x10)==0x5004 else 0x60
                                 assert self.q(vu+8)==body<<32|body and self.get('r5')==body+0x10
-                                assert self.q(vu+0x30)==0x1020000401000001
+                                assert self.q(vu+0x28)==0x1070000002000001 and self.q(vu+0x30)==0x10700003ff000001
                                 op=self.q(vu+0x10); param=self.q(vu+0x38)>>48&255 if op==0x5005 else self.q(vu+0x38)
                                 assert self.q(vu+0x38)==(param<<48 if op==0x5005 else param)
                                 assert self.q(vu+0x40)==(0x4b00000000 if op==0x5005 else 0)
                                 self.vuart_requests.append((vuport,op,param))
-                                assert self.vuart_requests==[(10,0x5004,0x46),(10,0x5005,0x13),(10,0x5005,0)][:len(self.vuart_requests)]
+                                assert self.vuart_requests==[(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0)][:len(self.vuart_requests)]
                                 packet=bytearray(0x38 if op==0x5004 else 0x70)
                                 struct.pack_into('>I',packet,0,0xFACE if not getattr(self,'bad_magic',False) else 0xdead)
                                 struct.pack_into('>Q',packet,0x10,getattr(self,'vu_reply_op',op))
@@ -511,9 +511,9 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             records=struct.unpack('>64Q',m.sectors[1])
             assert records[48:56]==(0x5052455130303031,59,0x55,0,MASK,0x5000000,0,0)
             assert not any(records[40:48]), "Record gap before trailer must remain zero"
-            # Record 0 = 5004/0x46: 0x38-byte reply, no flags byte, status 0x1234.
+            # Record 0 = 5004/0x29: 0x38-byte reply, no flags byte, status 0x1234.
             r0=records[4:16]
-            assert r0[0]==(10<<48)|(0x5004<<32)|0x46 and r0[2]==0x38
+            assert r0[0]==(10<<48)|(0x5004<<32)|0x29 and r0[2]==0x38
             assert r0[3]==(6<<56)|0x1234
             # Records 1,2 = 5005/0x13 and 5005/0: 0x70-byte reply, flags 0xa7, status 0x16.
             for i in (1,2):

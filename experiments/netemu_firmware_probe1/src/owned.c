@@ -112,9 +112,12 @@ static __attribute__((noinline)) u64 run_atapi(
 static __attribute__((noinline)) void build_vuart(u64 a,u64 op,u64 a38,u64 a40) {
     volatile u64 *s=(volatile u64 *)a;
     u64 body=op==0x5004?0x30:0x60;
+    /* ps3dm_sm_drive_auth (glevand ps3dm_msg.h): dm_hdr[tag,fid,plen,rlen] 0x10,
+     * ss_hdr[pid@0x10,fid@0x18,status@0x20,laid@0x28,paid@0x30] 0x28, arg@0x38.
+     * laid/paid are the Storage-Manager caller ids Cobra uses for DRIVE_AUTH. */
     s[0]=0x0000FACE00005000ULL; s[1]=(body<<32)|body;
     s[2]=op; s[3]=0x0000000000005000ULL;
-    s[4]=0; s[5]=0; s[6]=0x1020000401000001ULL;
+    s[4]=0; s[5]=0x1070000002000001ULL; s[6]=0x10700003FF000001ULL;
     s[7]=a38; s[8]=a40;
     s[9]=0; s[10]=0; s[11]=0; s[12]=0; s[13]=0;
     /* req=alloc+140; reply=alloc+200, first 64 bytes cleared per request. */
@@ -171,7 +174,7 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path,u64 requests) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a000007ULL; /* OWN7Z v7: 5004/46 + two 5005, all captured */
+    l[0xc00/8]=0x4f574e375a000008ULL; /* OWN7Z v8: 5004/29 + two 5005, correct laid/paid */
     l[0xc08/8]=requests; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 
@@ -273,7 +276,9 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                  * call proved returns 0x5A, then the two structured 5005 frames.
                  * All on port 10, unconditional + bounded, one record each.
                  * Packed kinds: 5004/46 in 16..23, 5005/13 in 8..15, 5005/00 in 0..7. */
-                (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x46,alloc+0xc20); requests++;
+                /* v8: Cobra's drive-auth sub-op is 0x29 (0x46=reset, 0x01=psx),
+                 * now with the correct laid/paid. Then the two structured 5005. */
+                (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x29,alloc+0xc20); requests++;
                 (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80); requests++;
                 (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xce0); requests++;
             }

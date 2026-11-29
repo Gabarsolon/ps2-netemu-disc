@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-29. 7z v7 console: clean XMB return, snapshot written. Guest drive-auth DENIED: 5004/0x46 -&gt; status 0x0005 (GameOS gets 0x5A), 5005/0x13 and 5005/0x00 -&gt; status 0x16 flags 0 (no key). Handshake from the netemu guest does not grant a disc key; consistent with the device-assignment wall. Stock netemu restored+verified._
+_Last update: 2026-11-30. v8 console: corrected ps3dm drive-auth (0x5004/0x29, right laid/paid) -&gt; SS status 5, identical to malformed 7z. Auth-request format is NOT the wall. ROOT CAUSE (Cobra patch_ps2emu_entry): LV1 de-auths the drive on the GameOS-&gt;netemu LPAR transition; Cobra keeps-auth (li r3,0x29) only for HW/GX, skips netemu. PATCH E found+live-verified: LV1 0x165b54 38600002-&gt;38600029. Next: A+B+E + optical read._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
