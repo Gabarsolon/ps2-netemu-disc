@@ -4,7 +4,7 @@ READ FIRST, IN THIS ORDER:
 - AGENTS.md (project rules, safety boundaries, owner instructions)
 - docs/NETEMU_KNOWLEDGE.md, docs/GOAL_AND_PLAN.md, docs/OPEN_QUESTIONS.md
 - docs/FIRMWARE_ROUTE_PLAN.md, docs/P16_CONSOLE_RESULT.md, docs/P17_VUART_ROUTING.md, docs/P18_SS_SERVER3_HARDWARE_AUTH.md, docs/P11_BUILD_NOTES.md, docs/AUTOMATION.md
-- experiments/netemu_firmware_probe1/ (README.md, build.py, audit.py, validate_pc.py, decode_snapshot.py, src/owned.c, src/owned.h) and `git diff` (uncommitted 7w/7x/7y work)
+- experiments/netemu_firmware_probe1/ (README.md, build.py, audit.py, validate_pc.py, decode_snapshot.py, src/owned.c, src/owned.h). The 7w/7x/7y work is COMMITTED (see `git log --oneline -6`; the 7y commit is "probe(7y): add pre-open auth controls; record inferred console hang"). There is no uncommitted work in that directory right now.
 
 ## Goal (owner instruction, non-negotiable)
 Keep working until the inserted physical TDU disc boots through the firmware route. Do not ask questions; always pick the recommended option; do not stop for confirmation. Only stop for a hard safety boundary (any /dev_flash or /dev_flash2 write).
