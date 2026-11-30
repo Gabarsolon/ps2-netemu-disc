@@ -174,8 +174,15 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path,u64 requests) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a000008ULL; /* OWN7Z v8: 5004/29 + two 5005, correct laid/paid */
+    l[0xc00/8]=0x4f574e375a000009ULL; /* OWN7Z v9: softemu order, auth+storage_read(245) 0/1/2 */
     l[0xc08/8]=requests; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
+}
+
+/* v9: three lv1_storage_read(245) return codes (regions 0/1/2) into a fixed
+ * record at alloc+[d40,d58). Base arrives as an arg (bounded param pattern). */
+static __attribute__((noinline)) void probe_storage(u64 a,u64 r0,u64 r1,u64 r2) {
+    volatile u64 *s=(volatile u64 *)a;
+    s[0]=r0; s[1]=r1; s[2]=r2; fence();
 }
 
 /* Fixed 64-byte prerequisite record in alloc+[d80,dc0). No new device calls. */
@@ -259,6 +266,19 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                             0x1200000024000000ULL,0,
                             0x0000000C00000024ULL,0x0000000100000001ULL);
                         u64 inq0=Q(ea2);
+                        /* v9: replicate softemu's order in the 0x8204 partition --
+                         * send the disc identification VUART (0x5004/0x29 then
+                         * 0x5005/0x13) BEFORE the storage commands, then test BOTH
+                         * storage_read(245) regions 0/1/2 and send_device_command
+                         * (248) READ(10). Captures every return to settle whether
+                         * the -6 is a missing setup step or a partition device
+                         * grant. sr[] lands in the snapshot-captured 0xd40 slot. */
+                        (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x29,alloc+0xc20);
+                        (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
+                        u64 s0=lv1_storage_read(dev,0,16,1,4,ob_lpar+0x400);
+                        u64 s1=lv1_storage_read(dev,1,16,1,4,ob_lpar+0x400);
+                        u64 s2=lv1_storage_read(dev,2,16,1,4,ob_lpar+0x400);
+                        probe_storage(alloc+0xd40,s0,s1,s2);
                         read_status=run_atapi(dev,cb,cb_lpar,ea2,lpar2,2048,16,
                             0x2800000000100000ULL,0x0100000000000000ULL,
                             0x0000000C00000001ULL,0x0000080000000003ULL);
@@ -269,19 +289,7 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                 }
                 closed=lv1_close_device(bus,dev); called|=32;
             }
-            u64 auth_ready=opened==0 && (path&1) && closed==0;
-            u64 requests=0;
-            if (auth_ready) {
-                /* BRIEF 7z §7.4: send the drive-auth sub-op 0x46 that a GameOS
-                 * call proved returns 0x5A, then the two structured 5005 frames.
-                 * All on port 10, unconditional + bounded, one record each.
-                 * Packed kinds: 5004/46 in 16..23, 5005/13 in 8..15, 5005/00 in 0..7. */
-                /* v8: Cobra's drive-auth sub-op is 0x29 (0x46=reset, 0x01=psx),
-                 * now with the correct laid/paid. Then the two structured 5005. */
-                (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x29,alloc+0xc20); requests++;
-                (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80); requests++;
-                (void)vuart_auth(alloc,ob_lpar,10,0x5005,0,alloc+0xce0); requests++;
-            }
+            u64 requests=(path&1)?2:0;
             probe_prerequisites(alloc+0xd80,called,port,cret,pret,dma,mret,closed);
             probe_store(alloc,data8,read_status,boot,((u64)(u32)opened<<32)|path,requests);
         }
