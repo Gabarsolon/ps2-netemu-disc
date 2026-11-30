@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-30. v8 console: corrected ps3dm drive-auth (0x5004/0x29, right laid/paid) -&gt; SS status 5, identical to malformed 7z. Auth-request format is NOT the wall. ROOT CAUSE (Cobra patch_ps2emu_entry): LV1 de-auths the drive on the GameOS-&gt;netemu LPAR transition; Cobra keeps-auth (li r3,0x29) only for HW/GX, skips netemu. PATCH E found+live-verified: LV1 0x165b54 38600002-&gt;38600029. Next: A+B+E + optical read._
+_Last update: 2026-11-30. Patch E (LV1 0x165b54 li r3,0x29 keep-auth) tested on console: NO effect, READ(10) byte-identical to without E. That drive-auth site is not in the netemu (SW) launch path. Block is at LPAR construction: the 0x8204 netemu partition is built without the optical device grant. Straight-from-drive now requires the 0x8202 profile (force launch param, or run softemu which has disc code) -- both large efforts. Fallback: rip dev_bdvd to HDD ISO (proven, a copy). Console stock+clean._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
