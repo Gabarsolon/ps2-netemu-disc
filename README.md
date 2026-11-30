@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-30. v9 (softemu full init in 0x8204 LPAR): storage_read(245) region 0 = 0 (ACCEPTED), regions 1/2 = -6. Change from 7i (all -6); the auth-before-storage ordering made region 0 commandable. -6 wall not absolute. Status 0 = accepted/queued, not delivered; content gate still closed (auth status 5, READ10 not CD001). Next v10: poll get_async_status(249) + read region-0 buffer to see if it delivers sector data._
+_Last update: 2026-11-30. v10: region-0 storage_read(245) accepts (s0=0) AND completes (async result 0), but the buffer is 0x058000339b000000 -- not CD001, identical to the 248 READ(10). Region 0 completes with NO real content. Command path open (softemu init), content gate closed (disc auth status 5 at the 0x8204 partition). Code-porting ruled out: ported read code would be accepted but deliver nothing. Straight-from-drive via netemu is blocked at the auth/content gate._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

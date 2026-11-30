@@ -174,7 +174,7 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path,u64 requests) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a000009ULL; /* OWN7Z v9: softemu order, auth+storage_read(245) 0/1/2 */
+    l[0xc00/8]=0x4f574e375a00000aULL; /* OWN7Z v10: region0 storage_read + poll 249 + buffer */
     l[0xc08/8]=requests; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 
@@ -275,10 +275,17 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * grant. sr[] lands in the snapshot-captured 0xd40 slot. */
                         (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x29,alloc+0xc20);
                         (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
+                        /* v10: region 0 accepted the read in v9; now poll it to
+                         * completion and read the DMA buffer -- does region 0
+                         * deliver sector data or complete empty? s0=accept status,
+                         * ares=async result (&0xffffff==0 = done), d0=first 8 bytes. */
                         u64 s0=lv1_storage_read(dev,0,16,1,4,ob_lpar+0x400);
-                        u64 s1=lv1_storage_read(dev,1,16,1,4,ob_lpar+0x400);
-                        u64 s2=lv1_storage_read(dev,2,16,1,4,ob_lpar+0x400);
-                        probe_storage(alloc+0xd40,s0,s1,s2);
+                        u64 ares=~0ULL;
+                        for (u32 i=0;i<256;++i){ ares=lv1_get_async_status(dev);
+                            if ((ares&0xffffffULL)==0) break; }
+                        dcache_flush(ea2,1);
+                        u64 d0=Q(ea2);
+                        probe_storage(alloc+0xd40,s0,ares,d0);
                         read_status=run_atapi(dev,cb,cb_lpar,ea2,lpar2,2048,16,
                             0x2800000000100000ULL,0x0100000000000000ULL,
                             0x0000000C00000001ULL,0x0000080000000003ULL);

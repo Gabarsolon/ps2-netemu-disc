@@ -266,7 +266,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert sec==self.rd(self.native_return+0xc00,512)
                                 expected_count=len(self.vuart_requests)
                                 assert (expected_count==2) if q[3]&1 else expected_count==0  # v9: vuart fires on path&1, before close
-                                assert q[:3]==(0x4f574e375a000009,expected_count,self.q(MAIL+40))
+                                assert q[:3]==(0x4f574e375a00000a,expected_count,self.q(MAIL+40))
                                 assert len(self.vuart_requests)==expected_count
                                 assert q[48]==0x5052455130303031
                             self.sectors.append(sec); self.ret(self.write_rc)
@@ -505,7 +505,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             assert m.phase()==4 and len(m.sectors)==2
             q=struct.unpack('>64Q',m.sectors[0]); assert q[23]==0x2000 and q[26]==P+a-E
             assert q[7]==a
-            assert getattr(m,"sc1_calls",0)==17 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
+            assert getattr(m,"sc1_calls",0)==16 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
             assert q[42]==1 and q[47:53]==(0x30700d0,0x949cb8,3,0,0,0)
             assert q[62:]==(0,0), tuple(map(hex,q[62:]))
             records=struct.unpack('>64Q',m.sectors[1])
@@ -513,7 +513,9 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             # v9: record2 slot (28..40) is unused; storage_read(245) regions 0/1/2
             # land at records[40..43]; 43..48 stay zero.
             assert not any(records[28:40]), "Unused third record must remain zero"
-            assert records[40:43]==(0,0,0)  # three 245 returns (model: accepted=0)
+            # v10: region-0 storage_read accepts (s0=0), poll completes (ares=0),
+            # buffer d0 modeled as 0 (no content delivered without disc auth).
+            assert records[40:43]==(0,0,0)
             assert not any(records[43:48])
             # Record 0 = 5004/0x29: 0x38-byte reply, no flags byte, status 0x1234.
             r0=records[4:16]
