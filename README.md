@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-02. BREAKTHROUGH: LPAR-construction block = sysmgr_ss PS2_NE_LPAR vtable +0xc0 PCI-bus-power STUB (li r3,1;blr), vs PS2_SW_LPAR real impl. Confirmed LIVE-POKABLE at phys 0x118ad8 via peek.lv1 (reads physical RAM; code base 0xFB000). Reboot-recoverable, NOT /dev_flash - GATE open. Next: poke stub-&gt;power-on, launch TDU, retest read_
+_Last update: 2026-12-02. Decoded +0xc0-poke snapshot: region-0 read SUCCEEDS (s0=0,ares=0) but delivers placeholder 0x058000339b, auth 0x5004/0x29 still status 5. WALL REFRAMED: optical fully reachable from 0x8204 (open/DMA/read all 0); the block is DRIVE-LEVEL auth done by the secure SS manager (ss_server1), not device-grant/ACL. LV1 0x165xxx is only the setup-trigger (0x02/0x1e/0x5a -&gt; 0x167d50); auth params 0x46/0x52 absent there. Cobra's 0x29 reset-patch is the wrong direction for a genuine disc. Next: NOP the load reset at the transition to test if GameOS auth persists._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

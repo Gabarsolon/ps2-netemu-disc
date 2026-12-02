@@ -1,0 +1,80 @@
+# Disc-auth wall: secure SS storage manager (ss_server1), not LV1 LPAR text
+
+Status of each claim: PROVEN (console/decode evidence this session) / INFERRED / UNKNOWN.
+
+## What the +0xc0 PCI-bus-power poke test actually showed (PROVEN)
+
+Decoded `local_only/snap_poke_118ad8.bin` (v10 probe + live poke `0x118ad8`→`b`
+into SW power-on). Field map from `experiments/netemu_firmware_probe1/src/owned.c`:
+
+- `probe_storage` (region-0 `lv1_storage_read(dev,0,16,1,4,...)`):
+  - `s0` (accept) = **0** → read ACCEPTED.
+  - `ares` (async) = **0** → completed, no error.
+  - `d0` (first 8 bytes) = **0x058000339b000000** → NOT `CD001`.
+- `probe_prerequisites`: `called=0x3b`, `cret(irq)=0`, `dma=0xc0000000`,
+  `mret=0`, `closed=0` → open + IRQ connect + DMA alloc + DMA map + close ALL
+  returned 0. The full device pipeline works from the `0x8204` partition.
+- vuart `0x5004/0x29` auth response: status field (`+0xc38`) = **5** — unchanged
+  by the +0xc0 poke.
+
+Conclusion (PROVEN): the optical is fully reachable from the netemu `0x8204`
+partition; the read SUCCEEDS and delivers a fixed **placeholder**, not disc
+content. This is **drive-level auth gating**, not a device grant (device opens
+and reads fine) and not a region-ACL policy denial (a denial returns
+`LV1_DENIED_BY_POLICY`, not a success with `s0=0`/`ares=0`). The PS3 BD drive
+withholds real PS2 sectors until Sony drive-auth completes for the session.
+
+## Where the authenticate actually lives (PROVEN by decode)
+
+LV1 RAM dump `lv1_mem_100000_300000.bin`, disassembled `0x165a00..0x165d20`:
+
+- `0x165a14` = PS2EMU **load** disc-setup: retry loop `0x165b54 li r3,2; bl 0x167d50`.
+- `0x165bfc` = **unload** path: `0x165cd0 li r3,0x1e; bl 0x167d50`.
+- `0x167d50` is the ss-storage setup dispatcher; across the whole LV1 text it is
+  only ever fed r3 = `0x5a` / `0x02` / `0x1e`.
+
+These are exactly Cobra's two patch sites (sig A `0x165b44 0x409e00702fbe0001`,
+sig B `0x165cc0 0x38800002409c0014`, both present in our 4.93 LV1). Cobra rewrites
+them to `li r3,0x29` (reset + clean key) to **neutralize** auth for ISO/backups —
+the opposite of what a genuine disc needs.
+
+The authenticate params `0x46` (Authenticate BD Drive) and `0x52` (Authenticate
+PS2 Disc Insert) are **absent** as `li r3,0x46`/`li r3,0x52` in this LV1 text
+(only incidental hits at `0x781eb0` / `0x21ac5c`, outside the setup path). So the
+`0x165xxx` layer is only the LPAR-manager **trigger**; the real authenticate runs
+in the **secure SS storage manager (ss_server1)**, an isolated module
+(`local_only/analysis/p0h/modules/ss_server1.elf`, Ghidra project under
+`local_only/analysis/p0h/ghidra/projects/ss_server1_targeted_*`).
+
+## Why the earlier pokes failed (INFERRED, now explained)
+
+- "patch E" (`0x165b54` `li r3,2`→`0x29`): no effect — it changes only the trigger
+  param sent to the secure manager, not whether the secure manager authenticates
+  the disc for the netemu partition.
+- +0xc0 PCI-bus-power stub poke: console survived, read still placeholder, auth
+  still status 5 — PCI-bus power is necessary bring-up, not the content gate.
+
+Cobra itself skips the netemu optical-auth patch by **choice**
+(`storage_ext.c:3591` "no optical disc support in ps2_netemu"), not inability; but
+its mechanism (reset-drive) was never meant to deliver genuine-disc content.
+
+## The real lever (next)
+
+The disc must be authenticated for the netemu partition's AUTH ID
+(`0x1020000003000001`) by the secure SS storage manager. Options, cheapest first:
+
+1. **Persist GameOS's authenticated drive session into the netemu partition** —
+   at the transition, NOP the load reset (`bl 0x167d50` at `0x165b58`, the r3=2
+   trigger) instead of changing its param, so the drive keeps the session GameOS
+   established (`/dev_bdvd` + Cobra `is_psx` prove GameOS auth works). Test:
+   does region-0 read then return `CD001`? Reboot-recoverable live LV1 poke.
+   UNKNOWN whether the drive session survives the LPAR handoff.
+2. Reach ss_server1's authenticate for the netemu AUTH ID (isolated module;
+   likely needs the softemu-style secure trigger — larger).
+3. Launch via the softemu (`0x8202`) secure profile, which IS granted + authed,
+   carrying the netemu guest — large structural change.
+
+Next console experiment = option 1 (NOP the load reset at the transition), since
+it is the cheapest and reboot-recoverable. Build a probe variant that applies the
+NOP live at the transition, then runs the existing region-0 read, and restore
+stock before any further PS2 launch (an optical-opening probe is NOT fail-open).
