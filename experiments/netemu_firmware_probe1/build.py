@@ -39,7 +39,7 @@ def trampoline(pc,target,toc):
     b,rows=asm(text,pc); assert len(b)<=64
     return b,rows
 
-def build():
+def build(panic_beacon=False):
     # Read-only templates; no import of their build/validator scripts.
     assert 'local_only/' in (ROOT/'.gitignore').read_text(), 'private outputs must be ignored'
     stock=(ROOT/'local_only/stock.elf').read_bytes()
@@ -60,7 +60,7 @@ def build():
            '-mabi=elfv2','-mno-altivec','-mno-vsx','-msoft-float','-ffreestanding',
            '-fno-builtin','-fno-stack-protector','-fno-pic','-fno-asynchronous-unwind-tables',
            '-fno-unwind-tables','-Oz','-fno-vectorize','-fno-slp-vectorize',
-           '-Wall','-Wextra','-Werror','-S','-emit-llvm']
+           '-Wall','-Wextra','-Werror','-S','-emit-llvm']+(['-DPANIC_BEACON'] if panic_beacon else [])
     run([LLVM/'clang.exe',*flags,HERE/'src/owned.c','-o',OUT/'payload.ll'])
     ll=(OUT/'payload.ll').read_text().replace(', target_mem: none','')
     (OUT/'payload.ll').write_text(ll)
@@ -285,6 +285,9 @@ lv1_read_virtual_uart = 0x5040;
     for i,(w,o) in enumerate(zip(dc_words,dc_ops)):
         listing.append(dict(address=pc+4*i,word=f'{w:08x}',op=o,args=[]))
     syms['dcache_flush']=pc
+    # The PANIC_BEACON variant is purely C-level (an unmapped load at the top of
+    # the hooked startup callsite, see owned.c); no extra hook or stub here.
+    panic_entry=False
     aa=auditors['audit_assembly'](OUT/'payload_compiler.s',listing)
     # Own stack frames/trampolines are small compared with the traced 256KiB
     # control stack. Native helper depth/liveness retain their stock behavior.
@@ -292,6 +295,8 @@ lv1_read_virtual_uart = 0x5040;
     final=bytearray(stock); off=vaoff(stock,SLOT)
     final[off:off+len(code)]=code
     hooks={0xbc168:'b 0x4800',0x11243c:'bl 0x48c0',0x18cb4:'bl 0x4b00'}
+    if panic_entry:
+        hooks[struct.unpack_from('>Q',stock,24)[0]]='b 0x5080'
     for pc,source in hooks.items():
         patch,_=asm(source,pc); assert len(patch)==4
         final[vaoff(stock,pc):vaoff(stock,pc)+4]=patch
@@ -313,4 +318,4 @@ lv1_read_virtual_uart = 0x5040;
     (OUT/'build_review.json').write_text(json.dumps(review,indent=2)+'\n')
     print(json.dumps(review,indent=2))
 
-if __name__=='__main__': build()
+if __name__=='__main__': build(panic_beacon='--panic-beacon' in sys.argv)

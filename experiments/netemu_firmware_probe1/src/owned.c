@@ -174,7 +174,7 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path,u64 requests) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a00000aULL; /* OWN7Z v10: region0 storage_read + poll 249 + buffer */
+    l[0xc00/8]=0x4f574e375a00000cULL; /* OWN7Z v12: v11 records + self-delivery at TERMINAL */
     l[0xc08/8]=requests; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 
@@ -195,6 +195,14 @@ static __attribute__((noinline)) void probe_prerequisites(
 }
 
 u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
+#ifdef PANIC_BEACON
+    /* Diagnostic discriminator (PANIC_BEACON build only): an unmapped load at
+     * the top of the hooked callsite raises a guest data-storage interrupt;
+     * the guest-kernel panic path then powers the console off (the same class
+     * of event as the P1b shutdown). Firing = this callsite executed, i.e. the
+     * netemu ran under the current launch path. No store, no device access. */
+    (void)*(volatile u64 *)0xdeadbeef00000000ULL;
+#endif
     u64 result=native_startup(a,b,c,d,e0,f,g,h);
     /* Exact patched callsite is the epoch boundary, not a generic warm API. */
     if (!empty()) return result;
@@ -275,6 +283,18 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * grant. sr[] lands in the snapshot-captured 0xd40 slot. */
                         (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x29,alloc+0xc20);
                         (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
+                        /* v11: 0x29 (reset+cleankey) left region 0 a placeholder
+                         * and 0x5004/0x29 returned status 5. Now issue the real
+                         * drive AUTHENTICATE param 0x46 (Authenticate BD Drive)
+                         * BEFORE the region-0 read, so the read below becomes the
+                         * post-authenticate read. If 0x46 is accepted (not status
+                         * 5) and the read then yields CD001, the guest can trigger
+                         * auth; if 0x46 also returns status 5, the secure SS
+                         * manager (ss_server1) wall is confirmed. Record 0x46 at
+                         * 0xce0. Also record device identity (of/bus/dev) at 0xdc0
+                         * to prove the opened (5,5) node is the optical. */
+                        (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x46,alloc+0xce0);
+                        probe_storage(alloc+0xdc0,of,bus,dev);
                         /* v10: region 0 accepted the read in v9; now poll it to
                          * completion and read the DMA buffer -- does region 0
                          * deliver sector data or complete empty? s0=accept status,
@@ -353,6 +373,10 @@ static int hdd(void) {
         Q(0x241c888)==0 && Q(0x241c890)==0 && Q(0x241c898)==0 && W(0x3055180)==0;
 }
 static void phase(u32 p) { M->control=(M->control&0xffffffff00000000ULL)|p; fence(); }
+/* v12: the sector build + HDD write, shared by the TERMINAL tick and the
+ * shutdown hook. Every gate is re-verified inside; publishing moves the
+ * mailbox to CONSUMED so exactly one write lands per ownership. */
+static __attribute__((noinline)) void write_snapshot(u64 result);
 static void tick(void) {
     u64 lease=valid();
     if (!lease) return;
@@ -384,11 +408,17 @@ static void tick(void) {
     if (valid()!=lease || !ui(0)) { phase(ABORTED); return; }
     if (!hdd()) { phase(TIMER); return; }
     *(volatile u8 *)0x934161ULL=2; fence();
+    /* v12: self-delivery. A physical-disc launch that sticks in the emulator's
+     * disc-init never reaches a clean shutdown, so the shutdown-hook snapshot
+     * would never fire. Publish at TERMINAL instead; write_snapshot re-verifies
+     * lease/ui(2)/hdd/timing/patterns and is idempotent (after it runs,
+     * control is CONSUMED). */
+    write_snapshot(0);
 }
 u64 owned_refresh(u64 a,u64 b,u64 c,u64 d,u64 e,u64 f,u64 g,u64 h) {
     u64 result=native_refresh(a,b,c,d,e,f,g,h); tick(); return result;
 }
-static __attribute__((noinline)) void snapshot(u64 result) {
+static __attribute__((noinline)) void write_snapshot(u64 result) {
     u64 lease=valid();
     if (!lease || (u32)M->control!=TERMINAL || !ui(2) || !hdd()) return;
     u64 now=__builtin_readcyclecounter(), last=M->last;
@@ -435,6 +465,8 @@ static __attribute__((noinline)) void snapshot(u64 result) {
 }
 u64 owned_shutdown(u64 a,u64 b,u64 c,u64 d,u64 e,u64 f,u64 g,u64 h) {
     u64 result=native_shutdown(a,b,c,d,e,f,g,h);
-    if (a==0xb46100 && b==2 && Y(0x934161)==2) snapshot(result);
+    /* Control is CONSUMED after a TERMINAL delivery, so this only fires when
+     * the guest exits before the tick pipeline completed (fast quit). */
+    if (a==0xb46100 && b==2 && Y(0x934161)==2) write_snapshot(result);
     return result;
 }

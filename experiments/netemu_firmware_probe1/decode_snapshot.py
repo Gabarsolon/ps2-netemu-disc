@@ -49,10 +49,60 @@ def decode(data):
         need(attempts==(0 if status in (2,3) else 1),'Declined attempt count')
     probe7y=probe7z=None
     extension=int.from_bytes(data[512:520],'big') if len(data)>=1024 else 0
-    supported_extensions=(0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006,0x4f574e375a000007,0x4f574e375a000008,0x4f574e375a000009)
+    supported_extensions=(0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006,0x4f574e375a000007,0x4f574e375a000008,0x4f574e375a000009,0x4f574e375a00000b,0x4f574e375a00000c)
     need(extension==0 or extension in supported_extensions,f'Unsupported snapshot extension: 0x{extension:016x}')
     need(extension!=0 or not any(data[512:1024]),'Missing snapshot extension magic')
-    if extension in supported_extensions:
+    probe_v11=None
+    if extension in (0x4f574e375a00000b,0x4f574e375a00000c):
+        # v11 layout (owned.c): x[i] = alloc[0xc00+8i]; three vuart records at
+        # 0xc20/0xc80/0xce0, region-0 storage record at 0xd40, prerequisites at
+        # 0xd80 (PREQ0001, called, port, cret, pret, dma, mret, closed),
+        # device identity (of/bus/dev) at 0xdc0; sector-1 q62/q63 hold the
+        # probe's data8/read_status (lease L_OPEN/L_CLOSE aliases).
+        need(status==1,'v11 needs ownership')
+        x=struct.unpack('>64Q',data[512:1024])
+        def rc(word):return struct.unpack('>i',struct.pack('>I',word&0xffffffff))[0]
+        need(x[2]==m[5],'v11 boot mismatch')
+        need(x[1] in (0,2),'v11 request count')
+        pathbits=x[3]&0xffffffff
+        need(pathbits&~7==0,'v11 path bits')
+        kinds={1:'write_error',2:'short_write',3:'read_error',4:'timeout',5:'wrong_reply',6:'reply_ok',7:'oversized_read'}
+        records=[]
+        for slot,(port,op,param) in zip((4,16,28),((10,0x5004,0x29),(10,0x5005,0x13),(10,0x5004,0x46))):
+            r=x[slot:slot+12];header=struct.pack('>8Q',*r[4:12])
+            need(r[0]==(port<<48)|(op<<32)|param,'v11 request identity/order mismatch')
+            length=r[2]&0xffffffff;kind=r[3]>>56
+            need(kind in kinds and length<=(0x38 if op==0x5004 else 0x70),'v11 result/length')
+            st=int.from_bytes(header[0x22:0x24],'big') if length>=0x24 else None
+            fl=header[0x38] if length>=0x39 else None
+            need(r[3]&0xffff==(st or 0) and (r[3]>>16&255)==(fl or 0),'v11 parsed status/flags mismatch')
+            if kind==6:
+                need(header[:4]==bytes.fromhex('0000face') and int.from_bytes(header[0x10:0x18],'big')==op,'v11 reply identity')
+            records.append(dict(port=port,op=hex(op),param=hex(param),result=kinds[kind],
+                write_status=rc(r[1]>>32),write_bytes=r[1]&0xffffffff,
+                read_status=rc(r[2]>>32),reply_bytes=length,
+                status=None if st is None else hex(st),flags=None if fl is None else hex(fl),
+                header_00_3f=header.hex()))
+        need(x[48]==0x5052455130303031,'v11 prerequisite schema')
+        called=x[49]
+        need(called&~0x3f==0 and called&1==1,'v11 prerequisite calls')
+        dma=x[53];closed=rc(x[55])
+        of,bus,dev=x[56],x[57],x[58]
+        need(of<=1 and (bus,dev)==((4,2) if of else (0,0)),'v11 device identity values')
+        s0,ares,d0=x[40],x[41],x[42]
+        need(s0>>32==0 and ares>>32==0,'v11 storage status words')
+        probe_v11=dict(requests=x[1],opened=rc(x[3]>>32),path_bits=pathbits,
+            device=dict(repo_enum_5_5_ret=of,bus_id=bus,dev_id=dev,
+                event_port=hex(x[50]),irq_connect_status=rc(x[51]),preauth_status=rc(x[52]),
+                dma_region=hex(dma),map_status=rc(x[54]),close_status=closed,
+                called_mask=hex(called)),
+            auth=records,
+            region0_read=dict(storage_read_status=rc(s0),async_result=ares&0xffffff,
+                async_status=rc(ares>>32),first8=hex(d0),
+                delivered='placeholder' if d0==0x058000339b000000 else ('cd001' if (d0>>8)==0x01434430303101 else 'other')),
+            atapi_read10=dict(ret_status=rc(q[63]),data8=hex(q[62]),
+                signature='inq_stale' if q[62]==0x058000339b000000 else ('cd001' if (q[62]>>8)==0x01434430303101 else 'other')))
+    elif extension in supported_extensions:
         version='7y' if extension==0x4f574e3759000001 else '7z'
         polling=extension in (0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006,0x4f574e375a000007,0x4f574e375a000008,0x4f574e375a000009)
         subop=0x29 if extension in (0x4f574e375a000008,0x4f574e375a000009) else 0x46
@@ -114,18 +164,20 @@ def decode(data):
             if polling:probe['reply_mode']='bounded_poll_single_outstanding'
         if version=='7y':probe7y=probe
         else:probe7z=probe
-    legacy_probe=status==1 and probe7y is None and probe7z is None
+    legacy_probe=status==1 and probe7y is None and probe7z is None and probe_v11 is None
     return dict(format='OWNSEC1',version=1,status=STATUSES[status],timebase=hex(q[3]),
         original_shutdown_result=hex(q[6]),mailbox=[hex(v) for v in m],
         attempts=attempts,admission_B=count,primary_h=m[9]>>30&1,initial_handshake_nonzero_flags=flags,
         allocator_return=hex(q[7]),owned_pointer=hex(m[2]) if status==1 else None,
         requested_N=8192 if attempts else 0,
         lease=lease,pattern_pass=q[42]==1,ui_hdd_valid=True,fd=q[55],stat=[hex(v) for v in q[56:62]],
-        probe7y=probe7y,probe7z=probe7z,probe_open_ret=hex(q[62]) if legacy_probe else None,probe_close_ret=hex(q[63]) if legacy_probe else None,
+        probe7y=probe7y,probe7z=probe7z,probe_v11=probe_v11,probe_open_ret=hex(q[62]) if legacy_probe else None,probe_close_ret=hex(q[63]) if legacy_probe else None,
         probe_open_signed=struct.unpack('>q',struct.pack('>Q',q[62]))[0] if legacy_probe else None,
-        probe_note=('7y: see probe7y for auth and READ(10)' if probe7y else '7z: see probe7z for auth and READ(10)' if probe7z else 'SURVIVED open+close; open_ret/close_ret are the live LV1 returns'
+        probe_note=('7y: see probe7y for auth and READ(10)' if probe7y else '7z: see probe7z for auth and READ(10)' if probe7z else
+                    'v11: see probe_v11 for the three auth records, region-0 read and device identity' if probe_v11 else
+                    'SURVIVED open+close; open_ret/close_ret are the live LV1 returns'
                     if status==1 else 'probe did not run (owned block not obtained)'),
-        trailing_bytes_zero=not any(data[1024:] if probe7y or probe7z else data[512:]),file_sha256=hashlib.sha256(data).hexdigest(),
+        trailing_bytes_zero=not any(data[1024:] if probe7y or probe7z or probe_v11 else data[512:]),file_sha256=hashlib.sha256(data).hexdigest(),
         limits='Hardware access and durable UFS delivery require console evidence. Optical probes require external A+B RAM patches; restore stock SELF after each test. Only VUART header bytes 00..3f are persisted.')
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('input',type=Path);ap.add_argument('--output',type=Path);a=ap.parse_args()

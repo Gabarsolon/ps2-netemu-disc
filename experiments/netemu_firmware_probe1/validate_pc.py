@@ -243,7 +243,10 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                         self.calls.append('repo_busid'); self.ret(getattr(self,'repo_busid',0x4)); continue
                     boundary={0x1ecc5c:'open',0x1ec760:'stat',0x1ed458:'write',0x1ecb10:'close'}.get(pc)
                     if boundary:
-                        assert kind=='shutdown' and original==1 and not self.depth and self.phase()==4
+                        # v12 self-delivery fires the UFS write inside the refresh
+                        # (TERMINAL); the shutdown path stays valid for a fast quit
+                        # before the tick pipeline completes.
+                        assert kind in ('refresh','shutdown') and original==1 and not self.depth and self.phase()==4
                         assert self.get('r2')==TOC; self.calls.append(boundary)
                         if boundary=='open':
                             path=b'/tmp/netemu_owned_snapshot.bin\0'
@@ -258,16 +261,20 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                             ptr=self.get('r5'); assert self.stack(ptr,512)
                             sec=self.rd(ptr,512); q=struct.unpack('>64Q',sec)
                             if offset==0:
-                                assert q[0:2]==(0x4f574e5345433100,0x1000000000200) and q[4:7]==(0xb46100,2,expected)
+                                assert q[0:2]==(0x4f574e5345433100,0x1000000000200) and q[4:6]==(0xb46100,2)
+                                # v12: the refresh delivery has no shutdown result (0);
+                                # the shutdown fallback still records the native result.
+                                assert q[6]==(0 if kind=='refresh' else expected)
                                 expected_probe=tuple(self.q(self.native_return+x) for x in (176,184)) if q[2]>>32==1 else (0,0)
                                 assert q[8:20]==tuple(self.state()) and q[62:]==expected_probe
                             else:
                                 assert self.write_rc==512 and self.status()==1 and len(self.sectors)==1
                                 assert sec==self.rd(self.native_return+0xc00,512)
                                 expected_count=len(self.vuart_requests)
-                                assert (expected_count==2) if q[3]&1 else expected_count==0  # v9: vuart fires on path&1, before close
-                                assert q[:3]==(0x4f574e375a00000a,expected_count,self.q(MAIL+40))
+                                assert (expected_count==3) if q[3]&1 else expected_count==0  # v11: 0x29+0x13+0x46 on path&1, before close
+                                assert q[:3]==(0x4f574e375a00000c,(2 if q[3]&1 else 0),self.q(MAIL+40))
                                 assert len(self.vuart_requests)==expected_count
+                                assert q[56:59]==(getattr(self,'repo_found',1),getattr(self,'repo_busid',4),getattr(self,'repo_devid',2)) if q[3]&1 else not any(q[56:59])
                                 assert q[48]==0x5052455130303031
                             self.sectors.append(sec); self.ret(self.write_rc)
                         else: assert self.get('r3')==self.fd; self.ret(self.close_rc)
@@ -319,7 +326,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert self.q(vu+0x38)==(param<<48 if op==0x5005 else param)
                                 assert self.q(vu+0x40)==(0x4b00000000 if op==0x5005 else 0)
                                 self.vuart_requests.append((vuport,op,param))
-                                assert self.vuart_requests==[(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5005,0)][:len(self.vuart_requests)]
+                                assert self.vuart_requests==[(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5004,0x46)][:len(self.vuart_requests)]
                                 packet=bytearray(0x38 if op==0x5004 else 0x70)
                                 struct.pack_into('>I',packet,0,0xFACE if not getattr(self,'bad_magic',False) else 0xdead)
                                 struct.pack_into('>Q',packet,0x10,getattr(self,'vu_reply_op',op))
@@ -499,20 +506,26 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             m.now+=1; m.call('refresh'); assert m.phase()==2
         def terminal(m):
             arm(m); m.fq(MAIL+64,99); m.now+=DELAY; m.call('refresh')
-            assert m.phase()==3 and m.reason_stores==1
+            # v12: the TERMINAL tick self-delivers, so the refresh already
+            # published (CONSUMED) and the two sectors are on the model HDD.
+            assert m.phase()==4 and m.reason_stores==1
         def successful(m):
             startup(m); a=m.q(MAIL+16); terminal(m); m.call('shutdown')
             assert m.phase()==4 and len(m.sectors)==2
             q=struct.unpack('>64Q',m.sectors[0]); assert q[23]==0x2000 and q[26]==P+a-E
             assert q[7]==a
-            assert getattr(m,"sc1_calls",0)==16 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
+            # v11 adds the third VUART request (0x5004/0x46): +1 write, +1 read = 18 HV calls.
+            assert getattr(m,"sc1_calls",0)==18 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
             assert q[42]==1 and q[47:53]==(0x30700d0,0x949cb8,3,0,0,0)
             assert q[62:]==(0,0), tuple(map(hex,q[62:]))
             records=struct.unpack('>64Q',m.sectors[1])
             assert records[48:56]==(0x5052455130303031,59,0x55,0,MASK,0x5000000,0,0)
-            # v9: record2 slot (28..40) is unused; storage_read(245) regions 0/1/2
-            # land at records[40..43]; 43..48 stay zero.
-            assert not any(records[28:40]), "Unused third record must remain zero"
+            # v11: record2 slot (28..40) is the 0x5004/0x46 auth record (full
+            # 0x38-byte reply, no flags byte, status 0x1234 like record 0);
+            # storage_read(245) region 0 lands at records[40..43]; 43..48 stay zero.
+            r2=records[28:40]
+            assert r2[0]==(10<<48)|(0x5004<<32)|0x46 and r2[2]==0x38
+            assert r2[3]==(6<<56)|0x1234
             # v10: region-0 storage_read accepts (s0=0), poll completes (ares=0),
             # buffer d0 modeled as 0 (no content delivered without disc auth).
             assert records[40:43]==(0,0,0)
@@ -527,6 +540,8 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                 assert r[2]==0x70
                 assert r[3]==(6<<56)|(0xa7<<16)|0x16
                 assert struct.pack('>8Q',*r[4:])[0x38:]==bytes([0xa7])+bytes(7)
+            # v11 device identity record at 0xdc0 (repo enum/bus/dev of the opened node).
+            assert records[56:59]==(1,4,2)
             (OUT/'pc_success_snapshot.bin').write_bytes(b''.join(m.sectors))
             n=len(m.calls); m.call('shutdown'); assert m.calls[n:]==['original_shutdown']
             m.call('refresh'); assert m.reason_stores==1
@@ -551,16 +566,16 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             assert q[1]==2 and all(q[7+12*i]>>56==6 for i in range(2))
         case('vuart_empty_reads_then_reply',delayed)
         def partial_timeout(m):
-            # Every reply stalls after 7 bytes; both requests time out on a prefix.
+            # Every reply stalls after 7 bytes; all three requests time out on a prefix.
             q=probe_case(m,fragment=7,vu_stop_after=7)
             assert q[1]==2 and all(q[7+12*i]>>56==4 for i in range(2))
-            assert q[6]&0xffffffff==7 and len(m.vuart_requests)==2
+            assert q[6]&0xffffffff==7 and len(m.vuart_requests)==3
         case('vuart_partial_reply_timeout_all',partial_timeout)
         for fail_at in (2,):
             def stopped(m,fail_at=fail_at):
-                # Both requests are still sent; only request `fail_at` write-fails.
+                # All three requests are still sent; only request `fail_at` write-fails.
                 q=probe_case(m,vu_write_error=-4,vu_write_fail_at=fail_at)
-                assert q[1]==2 and len(m.vuart_requests)==2
+                assert q[1]==2 and len(m.vuart_requests)==3
                 for i in range(2):
                     assert q[7+12*i]>>56==(1 if i==fail_at-1 else 6)
             case('vuart_write_failure_at_request_'+str(fail_at),stopped)
@@ -570,7 +585,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             ('bad_magic',{'bad_magic':True},5),('unexpected_operation',{'vu_reply_op':0x18004},5),('oversized_read',{'vu_read_count_override':0x71},7)]:
             def check(m,settings=settings,kind=kind):
                 q=probe_case(m,**settings)
-                assert q[1]==2 and len(m.vuart_requests)==2
+                assert q[1]==2 and len(m.vuart_requests)==3
                 assert all(q[7+12*i]>>56==kind for i in range(2))
             case('vuart_'+label,check)
         def content(m):
@@ -591,9 +606,9 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             case('probe_'+label,check)
         def close_failed(m):
             # v9: auth + storage_read run before close, so a close failure does NOT
-            # skip them -- both vuart requests still fire.
+            # skip them -- all three vuart requests still fire.
             p=probe_case(m,lv1_close_ret=-6)
-            assert p[1]==2 and p[49]==59 and p[55]==MASK-5 and len(m.vuart_requests)==2
+            assert p[1]==2 and p[49]==59 and p[55]==MASK-5 and len(m.vuart_requests)==3
         case('probe_close_error_before_auth',close_failed)
         print('PASS compiled startup + refresh + shutdown normal return control',flush=True)
         specs=[('split',[(64,True),(512,False),(3520,True)],1),
@@ -729,7 +744,11 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                     if stage!='arm':arm(m)
                     if stage=='shutdown':
                         m.fq(MAIL+64,99);m.now+=DELAY;m.call('refresh'); assert m.reason_stores==1
-                        m.fq(a,v,w); m.call('shutdown'); assert not m.sectors
+                        # v12: the TERMINAL refresh already self-delivered (2 sectors).
+                        # A bank corruption AFTER the delivery must neither add a
+                        # second write nor crash the shutdown path.
+                        assert len(m.sectors)==2
+                        m.fq(a,v,w); m.call('shutdown'); assert len(m.sectors)==2
                     else:
                         m.fq(MAIL+64,99 if stage!='arm' else 0);m.now+=DELAY
                         if stage=='clock':m.clock_effect=lambda x:x.fq(a,v,w)
@@ -764,12 +783,16 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                 ('closeerr',2,65536,0,512,-1,['open','stat','write','close'])]:
                 def test(m,fd=fd,size=size,statrc=statrc,writerc=writerc,closerc=closerc,expectedcalls=expectedcalls,status=status):
                     if status=='declined':m.original_effect=lambda x:x.fq(H+8,0)
-                    startup(m,3 if status=='declined' else 1);m.original_effect=None;terminal(m)
+                    # v12: the delivery fires inside the terminal refresh, so the
+                    # UFS model settings must be in place BEFORE terminal().
                     m.fd,m.size,m.stat_rc,m.write_rc,m.close_rc=fd,size,statrc,writerc,closerc
+                    startup(m,3 if status=='declined' else 1);m.original_effect=None
                     wanted=expectedcalls[:]
                     if status=='owned' and writerc==512 and 'write' in wanted:
                         wanted.insert(wanted.index('write')+1,'write')
-                    n=len(m.calls);m.call('shutdown');assert m.calls[n:]==['original_shutdown']+wanted
+                    n=len(m.calls);terminal(m)
+                    assert m.calls[n:]==['original_refresh','clock']*2+wanted,m.calls[n:]
+                    m.fd,m.size,m.stat_rc,m.write_rc,m.close_rc=2,65536,0,512,0
                     n=len(m.calls);m.call('shutdown');assert m.calls[n:]==['original_shutdown']
                 case(status+'_file_'+name,test)
         def ordinary(m):m.call('shutdown');assert m.calls==['original_shutdown'] and not m.sectors
@@ -779,11 +802,25 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             # an offset relative to the mailbox `last` is the only stable way
             # to place the clock below `last` (regression) or beyond the
             # 120*2^26 session window (stale). Margins are far larger than the
-            # handful of TB reads the shutdown path performs.
+            # handful of TB reads the terminal path performs.
+            # v12: the delivery moved into the terminal refresh, so the aging is
+            # injected at write_snapshot's own mftb read (the only payload-region
+            # TB read in that refresh; the tick's clock goes through the boundary).
             def test(m,age=age):
-                startup(m);terminal(m)
-                last=m.q(MAIL+56)
-                m.now=last-(1<<30) if age<0 else last+age+(1<<30)
+                startup(m);fired=[False]
+                def eff(x,pc):
+                    if fired[0] or not 0x4800<=pc<0x8000:return
+                    w=int.from_bytes(x.rd(pc,4),'big')
+                    if w>>26==31 and (w>>1&1023) in (339,371) and ((w>>16&31)|((w>>11&31)<<5)) in (268,269):
+                        fired[0]=True
+                        last=x.q(MAIL+56)
+                        x.now=last-(1<<30) if age<0 else last+age+(1<<30)
+                m.effect=eff
+                arm(m); m.fq(MAIL+64,99); m.now+=DELAY; m.call('refresh')
+                m.effect=None
+                # The gated delivery leaves the phase at TERMINAL (not CONSUMED),
+                # so the shutdown path may retry -- and it must also deliver nothing.
+                assert m.phase()==3 and m.reason_stores==1 and not m.sectors
                 m.call('shutdown');assert not m.sectors
             case('shutdown_session_age_'+str(age),test)
         print('PASS publication, pointers, timer/UI/HDD/session/oneshot and UFS error matrices',flush=True)

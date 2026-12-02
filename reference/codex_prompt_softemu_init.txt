@@ -1,0 +1,95 @@
+Device-compatibility engineering task on the owner's own PS3 slim (CECH-25xx,
+Evilnat 4.93 + Cobra) and the owner's own PS2 disc. This is the same category of
+work as public PS3 homebrew (Cobra, webMAN, PSL1GHT). Read docs/NETEMU_KNOWLEDGE.md
+and AGENTS.md first for the project's rules and vocabulary. Work in the repo
+C:\Users\remus\ps2-netemu-disc. Build only; do NOT install to the console or run
+any ps3_* tool (the human runs the console test). Keep going across build and
+validator failures until the validator passes; if you hit a usage limit, write
+what you changed and the retry time to reference/CODEX_SOFTEMU_INIT_PROGRESS.md
+and stop.
+
+GOAL
+Build one netemu probe SELF that runs ps2_softemu's COMPLETE optical
+initialization sequence inside the ps2_netemu guest partition (reboot param
+0x8204), then issues both lv1_storage_read (hvcall 245) and
+lv1_storage_send_device_command (hvcall 248) to the optical device and records
+their return codes in the snapshot. The question this answers: does the -6
+(LV1_NO_ENTRY) that earlier probes got persist when softemu's EXACT full init is
+replicated, or does a setup step we were missing make the storage commands
+succeed? If -6 persists, the optical is not granted to the 0x8204 partition
+(code porting is ruled out). If a command succeeds, we missed setup.
+
+WHERE THE CODE IS
+- Probe source: experiments/netemu_firmware_probe1/src/owned.c (+ owned.h)
+- Build: python -I experiments/netemu_firmware_probe1/build.py
+- Offline validator (must PASS): python -I experiments/netemu_firmware_probe1/validate_pc.py --allow-jvm
+- Store audit runs inside build.py; both receipts must pass.
+- Snapshot decoder: experiments/netemu_firmware_probe1/decode_snapshot.py
+- Built SELF lands at local_only/firmware_probe1/ps2_netemu_firmware_probe1.self
+- IMPORTANT build gotcha: build.py records a sha256 of validate_pc.py; if you
+  edit the validator you must run build.py AGAIN before validate_pc.py, or it
+  fails with "changed since build". Always: edit -> build.py -> validate_pc.py.
+
+SOFTEMU'S INIT SEQUENCE (reference, decompiled)
+- docs/P0G_SOFTEMU_ANALYSIS.md (the authoritative map), plus
+  local_only/softemu_cdvd_handlers.txt, local_only/softemu_region_asm.txt,
+  local_only/softemu_auth_decomp.txt, local_only/p11_softemu_analysis.txt.
+- Known softemu optical steps (softemu addresses): repository lookup
+  0x88758..0x88798 (encodes bus/4/id) + 0x3c40c; open = hvcall 170 at 0x88814
+  (actual_bus_id, actual_dev_id, 0); event port = hvcall 18 at 0x88894;
+  connect irq = hvcall 197 at 0x888bc; sector read handler 0x89924(offset, lba,
+  count, mode); media/size 0x89c74; event/tray 0x89a64; TOC 0x88fbc. P0G notes
+  NO MODE SENSE/SELECT in this path. softemu's disc auth is a VUART message
+  (service 0x5000, op 0x5005) on dispatcher-manager VUART port 10; see
+  docs/COBRA_FEEDS_NETEMU_SCOPE.md and reference/CODEX_5004_FINDINGS.md.
+- Decompile the softemu ELF yourself to fill any gap:
+  local_only/fw355/out/ps2_softemu.elf (PPC64 BE) via pyghidra
+  (HeadlessPyGhidraLauncher, JVM -Xmx3G, one job). Dump the full body of the
+  optical open/init function and every hvcall it makes, in order.
+
+WHAT EARLIER PROBES ALREADY DID (so you add only the DELTA)
+Probes 7m-7o already ran, in the 0x8204 partition: open_device(4,2,0)=0, event
+port (18), connect_irq_event (197), connect_irq_plug_ext (28, virq 9), then
+send_device_command(248) with a verified ATAPI READ(10) block -> returned
+-6 (NO_ENTRY). lv1_storage_read(245) regions 0/1/2 also returned -6. See
+firmware-route-state notes and docs. So replicate softemu's init MORE faithfully
+than that: match softemu's exact repository-lookup/open argument derivation and
+ordering, add any step 7m-7o omitted, and crucially also run softemu's VUART
+0x5005 auth BEFORE the storage commands, in softemu's order.
+
+PROBE TO BUILD
+In owned_startup (experiments/netemu_firmware_probe1/src/owned.c), after the
+existing ownership/DMA setup, add a block that, in softemu's exact order:
+1. derives the optical bus/dev ids softemu's way,
+2. opens the device (170), attaches event port (18) + connect irq (197),
+3. sends softemu's VUART 0x5005 disc-auth on port 10 (reuse/extend the existing
+   vuart_auth/build_vuart helpers; the current ps3dm layout is correct: tag
+   0xFACE, fid 0x5000, pid 0x5004/0x5005, laid 0x1070000002000001, paid
+   0x10700003ff000001),
+4. then issues BOTH lv1_storage_read(245)(dev,region,lba=16,count=1,...) and
+   send_device_command(248) with an ATAPI READ(10) for LBA 16,
+5. records every hvcall return code (open, 18, 197, 245 for regions 0/1/2, 248),
+   the first 8 bytes read, and the auth reply status, into the owned snapshot
+   block (same bounded, audited store pattern already used; bump the OWNSEC
+   marker to 0x4f574e375a000009 = v9).
+Keep every store inside the admitted owned 8192-byte block, keep poll loops
+bounded, keep the build fail-open where the existing code is. Update the
+decoder (decode_snapshot.py) and the validator (validate_pc.py) to accept v9
+and model the new hvcall-return records so validate_pc.py PASSES.
+
+LOOP
+1. Edit owned.c (+ decoder/validator as needed).
+2. python -I experiments/netemu_firmware_probe1/build.py   (rebuild after ANY edit)
+3. python -I experiments/netemu_firmware_probe1/validate_pc.py --allow-jvm   (must PASS)
+4. Repeat until PASS. codex exec on this machine has full access; the JVM
+   validator takes ~3 minutes.
+5. When PASS: write reference/CODEX_SOFTEMU_INIT_RESULT.md describing exactly
+   what softemu steps were added vs 7m-7o, the final ELF/SELF sha256 from the
+   build receipt, and that it is ready for the human console test. Do NOT
+   install. Do NOT commit (the human reviews and commits).
+
+CONSTRAINTS
+- Audited stores only, inside the owned block; the validator enforces this.
+- Do not modify any file outside experiments/netemu_firmware_probe1/ and the two
+  reference/*.md you create, except reading the local_only/docs references.
+- Plain device-compatibility wording in any note you write.

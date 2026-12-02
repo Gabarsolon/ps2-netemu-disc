@@ -1,0 +1,58 @@
+Web research + public-source task. Owner-run hobby project on their own PS3
+slim (non-BC, CECH-25xx, Evilnat 4.93 + Cobra, webMAN) and their own PS2 disc.
+This is the same category of work as public PS3 homebrew (Cobra, webMAN,
+PSL1GHT, Linux ps3). Read actual sources and quote exact file:line + URLs;
+mark each answer confirmed/single-claim/speculation.
+
+CONTEXT (established on the owner's box): the PS2 software emulator runs as an
+LV1 guest partition launched with reboot parameter 0x8204 (ps2_netemu). The
+hardware emulators (ps2_emu/ps2_gxemu) and softemu launch under 0x8202. From
+the 0x8204 partition the optical drive can be opened (lv1 open_device(4,2,0)=0)
+and DMA-mapped, and storage_read(245) region 0 is accepted, BUT reads deliver no
+real content and the disc-auth (0x5004) returns status 5 -- i.e. the optical is
+not granted to the 0x8204 partition for commands/auth, while the 0x8202 one has
+it. In LV1 the disc-auth key exchange lives in a function near LV1 runtime
+address 0x165a14 (Cobra's patch_ps2emu_entry patches li r3,2 -> li r3,0x29 there
+for HW/GX, skips it for netemu). The device grant itself is upstream, in the LV1
+"ps2_entry" code that powers the PS2 LPAR PCI bus (LV1 strings
+"ps2_entry : * power on/off pci bus failed").
+
+ANSWER THESE, each with sources:
+
+1. How does LV1 (the PS3 hypervisor) assign IO devices / buses to a guest LPAR?
+   What structure or repository lists a partition's devices (the "bus"/"dev"
+   repository nodes read by lv1_get_repository_node_value / hvcall 91)? Where is
+   a partition's device list built at LPAR construction? psdevwiki, ps3
+   Linux lv1 headers, graf_chokolo's LV1 reverse-engineering notes/"Hypervisor
+   Reverse Engineering" docs.
+
+2. Specifically for the PS2 emulator LPARs: what differs between the 0x8202
+   (ps2_emu/gxemu/softemu) and 0x8204 (ps2_netemu) launch parameters in terms
+   of which devices/buses the partition is granted -- especially the optical /
+   BD drive (storage bus, dev). Any psdevwiki PS2_Emulation notes, forum posts,
+   or Cobra/stage2 source that mention the optical being assigned to one and not
+   the other.
+
+3. What is "ps2_entry" in LV1 -- the function that powers the PS2 LPAR PCI bus?
+   What does it do to grant the drive, and is there an emulator-type branch
+   (HW/GX vs SW/netemu) that powers on / assigns the optical PCI device for some
+   and not others? Any RE of it (graf_chokolo, flatz, 3141card, psdevwiki).
+
+4. Is the PS2 LPAR's device assignment changeable from LIVE LV1 RAM (a patchable
+   structure/instruction), or is it baked into the signed LV1 image / a secure
+   module (sysmgr_ss) so it can only change by reflashing /dev_flash? This
+   decides whether the owner can patch it reboot-recoverably or not.
+
+5. The inter-lpar parameter mechanism (LV1 "lpar_event : inter-lpar parameter
+   length = %d, type"): what parameter types exist, and can one grant a device
+   or a secure session to an already-constructed or about-to-launch PS2 LPAR?
+   flatz's PS2 Classics note used an inter-lpar parameter of type 3 to pass the
+   klicensee to the storage manager -- is there a similar channel for drive/disc
+   access?
+
+6. Any public example, ever, of granting the optical drive to the ps2_netemu
+   (0x8204) partition, or of reading a physical PS2 disc from netemu -- or a
+   clear statement that it requires reflashing / is infeasible without it.
+
+Write findings to reference/AGY_LPAR_DEVICE_FINDINGS.md: each item, exact
+quotes, file:line + URL, confidence. Modify no other file.

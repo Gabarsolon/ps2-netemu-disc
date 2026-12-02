@@ -40,7 +40,7 @@ def main():
 
     mount = "http://%s/mount.ps3/dev_hdd0/PS2ISO/%s" % (HOST, urllib.parse.quote(a.iso))
     play = "http://%s/play.ps3/dev_hdd0/PS2ISO/%s" % (HOST, urllib.parse.quote(a.iso, safe="!()"))
-    ftp = "ftp://%s/dev_hdd0/tmp/netemu_log.bin" % HOST
+    ftp = "ftp://%s/dev_hdd0/tmp/netemu_owned_snapshot.bin" % HOST
     steps = []
     if a.attach:
         steps = ["attach to the running game"]
@@ -92,11 +92,11 @@ def main():
         print("webMAN did not come back in 3 minutes, stopping (log not pulled)")
         return 4
     subprocess.check_call(["curl.exe", "-s", "-m", "60", "-o", a.out, ftp])
-    print("log saved:", a.out, os.path.getsize(a.out))
+    print("snapshot saved:", a.out, os.path.getsize(a.out))
     if open(a.out, "rb").read() == old:
-        print("NO NEW RUN: the log is identical to the previous one; do not trust it")
+        print("NO NEW RUN: the snapshot is identical to the previous one; do not trust it")
         return 5
-    subprocess.call([sys.executable, "-I", os.path.join(HERE, "decode_netemu_log.py"), a.out], cwd=ROOT)
+    subprocess.call([sys.executable, "-I", os.path.join(ROOT, "experiments", "netemu_firmware_probe1", "decode_snapshot.py"), a.out], cwd=ROOT)
     return 0
 
 
