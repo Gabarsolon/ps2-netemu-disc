@@ -180,3 +180,59 @@ transition, and runs during every netemu launch. If softemu's authenticated
 drive comes from this same `+0x68` (identical code) plus `+0xc0` power, then
 `+0xc0` + `+0x68`-already-auth may be all netemu needs; verify by getting a fresh
 region-0 read under live `+0xc0`. Analyse `0x8001dd00` offline next.
+
+## OFFLINE RESULT 2026-12-02: the disc-setup vtable, and a table-agnostic 4-poke lever (PROVEN by ELF decode)
+
+Full offline RE of the sysmgr_ss storage vtables (`local_only/analysis/p0i/modules/sysmgr_ss.elf`,
+pyghidra disasm, `scratch/decomp_sysmgr_slots.py`). Two corrections to the earlier `+0xc0` framing,
+then the real lever.
+
+**Geometry.** The sysmgr_ss vtables are 16 entries (`+0x00..+0x78`), not larger. The
+old `dump_vtables.py` iterated to `0x100` with `vt_ne`/`vt_sw` only `0x90` apart, so every
+slot `>= 0x90` (the reported `+0xc0..+0xd8` "block") was reading PAST the 16-entry table into
+the next sibling table = artifacts. The real per-partition differences are only at slots
+`+0x10`, `+0x18`, `+0x30..+0x48`, `+0x78`.
+
+**The disc-setup slots (`+0x30..+0x48`).** Four sibling 16-entry tables exist
+(`0x8003e220` T1, `0x8003e2b0` T2, `0x8003e340` T3, `0x8003e3d0` T4; also T5 `0x8003e460`,
+T6 `0x8003e4f0`). Only **T3 (`0x8003e340`) carries the REAL disc-setup impls** at
+`+0x30..+0x48`; the five other tables stub those four slots:
+
+| slot | T3 real impl | stub (all 5 other tables) | what it does |
+|---|---|---|---|
+| +0x30 | `0x8001decc` | `0x8001dad8` (`li r3,1;blr`) | PCI-bus **power on** (`0x8002345c(1)`; logs "power on pci bus failed") |
+| +0x38 | `0x8001de64` | `0x8001dae0` (`li r3,1;blr`) | PCI-bus **power off** ("power off pci bus failed") |
+| +0x40 | `0x8001de14` | `0x8001dae8` (`li r3,0;blr`) | **bd-drive setup A** → `0x8001dddc(·,2)` → `0x80032f28(2)` |
+| +0x48 | `0x8001ddb4` | `0x8001daf0` (`li r3,0;blr`) | **bd-drive setup B** → `0x8001dd50(·,2)` → `0x80032f48(2,·)` |
+
+`+0x68` (`0x8001dd00`) is shared by ALL tables and is only a `/dev/rbd0` readiness poll
+(`0x80020454`, 60x, 5 s waits) — NOT auth. So "+0x68 already authenticates" is FALSE, and the
+earlier `+0xc0`-only console poke actually poked `0x8001dad8` = the **+0x30 power-on stub** alone
+(its branch word `0x480003f4` = `b 0x8001decc`); it never touched the real bd-drive-setup at
+`+0x40/+0x48`. That is exactly why power came up but content stayed a placeholder.
+
+The `param = 2` fed to `0x80032f28`/`0x80032f48` is the same load/setup trigger the LV1
+LPAR-manager sends as `li r3,2; bl 0x167d50` (`0x165b54`). So the sysmgr_ss `+0x40/+0x48`
+methods ARE the persistent, HV-proc-9 (authorized) origin of the drive op the guest cannot issue.
+
+**Table-agnostic lever (the four stubs are slot-exclusive).** `0x8001dad8/dae0/dae8/daf0`
+each appear 5x and ONLY at their one slot (`+0x30/+0x38/+0x40/+0x48`). So four live code pokes
+that branch each stub into T3's matching real impl enable real power + bd-drive setup in EVERY
+non-T3 PS2 profile at once — no need to resolve which table PS2_NE binds. Each is a self-contained
+tail-branch (the real impl builds its own frame, uses global state not object state, returns to the
+vtable's caller). Reboot-recoverable live RAM pokes in sysmgr_ss text (code base phys `0xFB000`):
+
+| poke phys | stub -> impl | poke word |
+|---|---|---|
+| `0x118ad8` | `0x8001dad8` -> `0x8001decc` (+0x30 power-on) | `0x480003f4` |
+| `0x118ae0` | `0x8001dae0` -> `0x8001de64` (+0x38 power-off) | `0x48000384` |
+| `0x118ae8` | `0x8001dae8` -> `0x8001de14` (+0x40 bd-setup A) | `0x4800032c` |
+| `0x118af0` | `0x8001daf0` -> `0x8001ddb4` (+0x48 bd-setup B) | `0x480002c4` |
+
+Stock live bytes expected: `0x118ad8`/`ae0` = `386000014e800020` (`li r3,1;blr`),
+`0x118ae8`/`af0` = `386000004e800020` (`li r3,0;blr`).
+
+NOT fail-open (enables optical bring-up in netemu). Reboot (or re-poke back to the stub words)
+clears all four before any ordinary PS2 launch. Next console experiment: apply the 4 pokes live
+at XMB, launch the carrier under the region-0 read probe, and check whether region-0 now returns
+`CD001` instead of the `0x058000339b...` placeholder. See [[firmware-route-state]].

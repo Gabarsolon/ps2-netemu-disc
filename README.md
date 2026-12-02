@@ -9,21 +9,21 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 <!-- progress:start -->
 ## Progress
 
-![Project progress 46%](docs/progress.svg)
+![Project progress 48%](docs/progress.svg)
 
-**Overall: about 46%** (effort-weighted estimate; the real risk is not evenly spread).
+**Overall: about 48%** (effort-weighted estimate; the real risk is not evenly spread).
 
 | Stage | Weight | Done |
 |---|---:|---|
 | Patch / install / test pipeline and durable HDD log | 10% | `██████████` 100% |
 | Netemu partition talks to the drive (open, DMA map, ATAPI commands) | 20% | `██████████` 100% |
 | Level 1: read sector 16 (ISO9660 signature) | 10% | `█████████░` 88.0% |
-| Disc authentication (likely required for any data read) | 15% | `█████░░░░░` 50.0% |
+| Disc authentication (likely required for any data read) | 15% | `██████░░░░` 62.0% |
 | Level 2: emulator disc layer reads from the drive (boot) | 25% | `░░░░░░░░░░` 0% |
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-02. KEY: sysmgr_ss pokes PERSIST through the PS2 transition (+0xc0 at 0x118ad8 held), LPAR-mgr pokes REVERT. sysmgr_ss = HV-proc-9 = authorized 0x5004 caller =&gt; the durable auth lever belongs in sysmgr_ss, not the reverting hypervisor LPAR-mgr text. +0xc0-live run gave no fresh snapshot (launch path changed; probe gate count!=100). Next: analyse sysmgr_ss drive-setup +0x68 (0x8001dd00) to add a persistent 0x5004/0x46 auth._
+_Last update: 2026-12-02. Offline RE of sysmgr_ss storage vtables: the real disc-setup lives ONLY in table T3 (0x8003e340) at slots +0x30..+0x48 (power on/off + two bd-drive-setup calls -&gt; 0x80032f28/0x80032f48 with param 2); the 5 other PS2 tables stub those 4 slots (ret1/ret1/ret0/ret0). +0x68 (0x8001dd00) is just an rbd0 readiness poll, NOT auth, so the prior +0xc0-only poke only flipped the +0x30 power-on stub. The 4 stubs (dad8/dae0/dae8/daf0) are slot-exclusive, so 4 live code pokes branching each stub to T3's real impl enable power+bd-drive-setup in every non-T3 PS2 profile at once (table-agnostic): 0x118ad8=480003f4, 0x118ae0=48000384, 0x118ae8=4800032c, 0x118af0=480002c4. Reboot-recoverable; next = apply live + region-0 read probe._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
