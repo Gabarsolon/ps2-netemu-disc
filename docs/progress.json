@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-02",
-  "note": "ps2_entry logger strings 0x146669/0x146699 found but NO code in dumped LV1 RAM (0x100000-0x800000) references them (all addr modes + cprop); device-grant likely in undumped RAM or secure module - bears on live-patch GATE; next: full LV1 map + public-source research",
+  "note": "BREAKTHROUGH: LPAR-construction block = sysmgr_ss PS2_NE_LPAR vtable +0xc0 PCI-bus-power STUB (li r3,1;blr), vs PS2_SW_LPAR real impl. Confirmed LIVE-POKABLE at phys 0x118ad8 via peek.lv1 (reads physical RAM; code base 0xFB000). Reboot-recoverable, NOT /dev_flash - GATE open. Next: poke stub->power-on, launch TDU, retest read",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
@@ -20,7 +20,7 @@
     {
       "name": "Disc authentication (likely required for any data read)",
       "weight": 15,
-      "done": 38.0
+      "done": 50.0
     },
     {
       "name": "Level 2: emulator disc layer reads from the drive (boot)",

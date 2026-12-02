@@ -90,3 +90,37 @@ boundary. Not yet proven; the live-vs-flash question is exactly research item 4.
    `reference/AGY_LPAR_DEVICE_FINDINGS.md`): how LV1 builds a partition's device
    list, whether the PS2-LPAR optical grant is in persistent LV1 or a secure
    module, and whether an inter-lpar parameter can grant the drive post-build.
+
+## RESOLVED 2026-12-02 — ps2_entry/device-grant located, GATE open
+
+The research (`reference/AGY_LPAR_DEVICE_FINDINGS.md`) + the project's own PROVEN
+`sysmgr_ss.elf` analysis (`docs/P0I_LV1_493_ANALYSIS.md` §3.2) localized the
+LPAR-construction difference to a single instruction, and a live peek confirmed
+it is reachable:
+
+- `ps2_entry` is the System Manager (HV process 9) routine that powers the PS2
+  PCI bus via an SC1 service-0x10 packet and logs the two strings. The code
+  forms the module's **static** vaddr `0x8003b669`/`0x8003b699` for those
+  strings, not the physical `0x146669`/`0x146699` — which is why the earlier
+  xref/cprop sweep (searching for the physical address) found nothing.
+- The real emulator-type branch is the profile vtable method **`+0xc0`** (PS2 PCI
+  bus power-on): `PS2_SW_LPAR` → `0x8001decc` (real impl); `PS2_NE_LPAR` →
+  `0x8001dad8` = `38600001 4e800020` (`li r3,1; blr`, no-op stub). Netemu's drive
+  bus is never powered — the root of the de-authed drive, status-5 auth, `0x16`
+  disc-type and empty reads seen in every prior probe.
+- webMAN `peek.lv1` reads LV1 **physical** RAM. The module's `0x8000_0000`-based
+  vaddrs are not directly peekable; mapped via the live load base. **Confirmed
+  live at XMB 2026-12-02** (all anchors match): code base `0xFB000`, so the NE
+  `+0xc0` stub is at **phys `0x118ad8`** and the SW power-on at phys `0x118ecc`;
+  `PS2_NE_LPAR` string at phys `0x1462b8`, vtable ptrs at phys `0x791220`.
+  (`tools/peek_sysmgr.py`, `scratch/map_sysmgr.py`, `find_code.py`, `peek_live.py`.)
+
+**GATE verdict: OPEN.** The grant is resident `sysmgr_ss` code in LV1 RAM,
+live-pokable via `poke.lv1` and reboot-recoverable — not a `/dev_flash` write.
+sysmgr_ss is process 9 (resident, not reloaded per launch), so the poke persists
+across launches until reboot. Next step is the (non-read-only) experiment: poke
+phys `0x118ad8` `38600001` → `480003f4` (`b +0x3f4` tail-jump into the SW
+power-on at `0x118ecc`) so `PS2_NE_LPAR +0xc0` powers the bus like `PS2_SW_LPAR`;
+verify readback; launch TDU via netemu + the v10 read probe; check region-0 /
+READ(10) for `CD001`. RISK (P0I §131): powering the bus with no guest optical IRQ
+handler may trip a Southbridge bus error / Syscon power-off — recovery loop ready.

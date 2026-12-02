@@ -9,21 +9,21 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 <!-- progress:start -->
 ## Progress
 
-![Project progress 44%](docs/progress.svg)
+![Project progress 46%](docs/progress.svg)
 
-**Overall: about 44%** (effort-weighted estimate; the real risk is not evenly spread).
+**Overall: about 46%** (effort-weighted estimate; the real risk is not evenly spread).
 
 | Stage | Weight | Done |
 |---|---:|---|
 | Patch / install / test pipeline and durable HDD log | 10% | `██████████` 100% |
 | Netemu partition talks to the drive (open, DMA map, ATAPI commands) | 20% | `██████████` 100% |
 | Level 1: read sector 16 (ISO9660 signature) | 10% | `█████████░` 88.0% |
-| Disc authentication (likely required for any data read) | 15% | `████░░░░░░` 38.0% |
+| Disc authentication (likely required for any data read) | 15% | `█████░░░░░` 50.0% |
 | Level 2: emulator disc layer reads from the drive (boot) | 25% | `░░░░░░░░░░` 0% |
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-02. ps2_entry logger strings 0x146669/0x146699 found but NO code in dumped LV1 RAM (0x100000-0x800000) references them (all addr modes + cprop); device-grant likely in undumped RAM or secure module - bears on live-patch GATE; next: full LV1 map + public-source research_
+_Last update: 2026-12-02. BREAKTHROUGH: LPAR-construction block = sysmgr_ss PS2_NE_LPAR vtable +0xc0 PCI-bus-power STUB (li r3,1;blr), vs PS2_SW_LPAR real impl. Confirmed LIVE-POKABLE at phys 0x118ad8 via peek.lv1 (reads physical RAM; code base 0xFB000). Reboot-recoverable, NOT /dev_flash - GATE open. Next: poke stub-&gt;power-on, launch TDU, retest read_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
