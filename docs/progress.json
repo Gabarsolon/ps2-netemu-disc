@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-02",
-  "note": "LV1 mechanism pinned: 0x167d50 is the AUTHORIZED 0x5004 sender (privileged LPAR-mgr context, unlike guest). Netemu load (0x165a14) reaches it only via a disc-setup branch (0x165a3c-0x165b44 -> 0x165b50 loop) that the netemu launch does NOT take = 'no optical support'. Lever = force netemu into that branch (+maybe param 0x02->0x46) so the privileged path authenticates the drive for the netemu partition. Next: verify branch condition offline, then timed live LV1 poke + read.",
+  "note": "OBSTACLE found: LPAR-mgr text poke (0x165b44/4c NOP) REVERTS at the PS2-mode transition (integrity reload) before 0x165a14 runs - branch-force was a null, result unchanged. But sysmgr_ss +0xc0 poke persisted. Revised lever: patch the PERSISTENT sysmgr_ss PS2_NE vtable (where +0xc0 lives) - find the stubbed disc-setup slot vs PS2_SW and point it at the real impl.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

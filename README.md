@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-02. LV1 mechanism pinned: 0x167d50 is the AUTHORIZED 0x5004 sender (privileged LPAR-mgr context, unlike guest). Netemu load (0x165a14) reaches it only via a disc-setup branch (0x165a3c-0x165b44 -&gt; 0x165b50 loop) that the netemu launch does NOT take = 'no optical support'. Lever = force netemu into that branch (+maybe param 0x02-&gt;0x46) so the privileged path authenticates the drive for the netemu partition. Next: verify branch condition offline, then timed live LV1 poke + read._
+_Last update: 2026-12-02. OBSTACLE found: LPAR-mgr text poke (0x165b44/4c NOP) REVERTS at the PS2-mode transition (integrity reload) before 0x165a14 runs - branch-force was a null, result unchanged. But sysmgr_ss +0xc0 poke persisted. Revised lever: patch the PERSISTENT sysmgr_ss PS2_NE vtable (where +0xc0 lives) - find the stubbed disc-setup slot vs PS2_SW and point it at the real impl._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

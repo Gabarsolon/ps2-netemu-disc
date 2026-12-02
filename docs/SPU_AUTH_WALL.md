@@ -131,3 +131,24 @@ Then run the existing region-0 read probe; SUCCESS = `CD001`. Restore stock
 before any further PS2 launch (optical-opening probe is not fail-open).
 UNKNOWN: whether `0x02` already authenticates, and whether the branch flip is
 safe mid-launch — verify the branch condition offline before poking.
+
+## OBSTACLE: LPAR-manager text pokes revert at the PS2-mode transition (PROVEN 2026-12-02)
+
+Poked `0x165b44`/`0x165b4c` to NOP (verified applied), launched the carrier,
+and after the run both are back to their ORIGINAL words (not NOP). The PS2-mode
+transition reloads/reverifies the LV1 LPAR-manager text, wiping the poke before
+`0x165a14` executes (the "owned-block integrity machinery"). Snapshot
+(`snap_v11_branchforce.bin`) unchanged: region-0 placeholder, auth status 5 — so
+the branch was never actually forced; the run is a null.
+
+Contrast: the sysmgr_ss `+0xc0` PCI-bus-power stub poke (`0x118ad8`) DID persist
+at XMB. So the static lever must live where sysmgr_ss builds the PS2_NE LPAR
+(persistent), not in the reloaded `0x165xxx` LPAR-manager text.
+
+### Revised lever: the sysmgr_ss PS2_NE vtable
+`+0xc0` was a stubbed PCI-bus-power method in the PS2_NE_LPAR vtable (vs PS2_SW's
+real impl). The disc-auth/disc-setup difference is likely ANOTHER stubbed vtable
+entry for PS2_NE vs PS2_SW. Next: dump the PS2_NE and PS2_SW vtables in
+sysmgr_ss, diff them, find the stubbed disc-setup slot, and point PS2_NE's at the
+real impl (persistent poke, same class as `+0xc0`, reboot-recoverable). Then
+re-run the region-0 read probe. See [[firmware-route-state]].
