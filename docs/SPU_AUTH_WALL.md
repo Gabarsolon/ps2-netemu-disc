@@ -152,3 +152,31 @@ entry for PS2_NE vs PS2_SW. Next: dump the PS2_NE and PS2_SW vtables in
 sysmgr_ss, diff them, find the stubbed disc-setup slot, and point PS2_NE's at the
 real impl (persistent poke, same class as `+0xc0`, reboot-recoverable). Then
 re-run the region-0 read probe. See [[firmware-route-state]].
+
+## KEY ASYMMETRY (PROVEN 2026-12-02): sysmgr_ss pokes persist, LPAR-mgr pokes revert
+
+Clean test with the AUTO-RETURNING probe (stock netemu can't be pad-exited in
+PS2 mode — see memory): poked `+0xc0` (`0x118ad8` stub -> `480003f4` branch to SW
+power-on), launched carrier, probe auto-returned to XMB. After the transition,
+`0x118ad8` still read `480003f4` -> **the sysmgr_ss poke HELD through the PS2
+transition.** Contrast: the LPAR-manager text pokes (`0x165b44/4c`) reverted.
+
+Implication: the durable live-poke surface is **sysmgr_ss** (code base phys
+`0xFB000`, vaddr `0x80000000`), not the hypervisor LPAR-manager text (`0x165xxx`).
+And sysmgr_ss runs in **HV process 9**, which the public record names as an
+AUTHORIZED caller of the SS `0x5004` storage service. So the auth lever belongs
+in sysmgr_ss.
+
+Caveat: with `+0xc0` live the probe did NOT write a fresh snapshot (stale `now`),
+so no region-0 read under live `+0xc0` yet — the SW-power-on path changed the
+launch enough that the probe's ownership/shutdown-snapshot gate (needs
+`count==100`) did not fire. A fresh read under live `+0xc0` is still needed.
+
+### Revised persistent lever
+Patch the sysmgr_ss drive-setup method `+0x68` (`0x8001dd00`, byte-identical
+across PS2_NE/PS2_SW, polls `/dev/rbd0` 60x) to ALSO issue `0x5004/0x46`
+(Authenticate BD Drive) — it runs in HV-proc-9 (authorized), persists through the
+transition, and runs during every netemu launch. If softemu's authenticated
+drive comes from this same `+0x68` (identical code) plus `+0xc0` power, then
+`+0xc0` + `+0x68`-already-auth may be all netemu needs; verify by getting a fresh
+region-0 read under live `+0xc0`. Analyse `0x8001dd00` offline next.

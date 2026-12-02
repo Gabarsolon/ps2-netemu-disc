@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-02. OBSTACLE found: LPAR-mgr text poke (0x165b44/4c NOP) REVERTS at the PS2-mode transition (integrity reload) before 0x165a14 runs - branch-force was a null, result unchanged. But sysmgr_ss +0xc0 poke persisted. Revised lever: patch the PERSISTENT sysmgr_ss PS2_NE vtable (where +0xc0 lives) - find the stubbed disc-setup slot vs PS2_SW and point it at the real impl._
+_Last update: 2026-12-02. KEY: sysmgr_ss pokes PERSIST through the PS2 transition (+0xc0 at 0x118ad8 held), LPAR-mgr pokes REVERT. sysmgr_ss = HV-proc-9 = authorized 0x5004 caller =&gt; the durable auth lever belongs in sysmgr_ss, not the reverting hypervisor LPAR-mgr text. +0xc0-live run gave no fresh snapshot (launch path changed; probe gate count!=100). Next: analyse sysmgr_ss drive-setup +0x68 (0x8001dd00) to add a persistent 0x5004/0x46 auth._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
