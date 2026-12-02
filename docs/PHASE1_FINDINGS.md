@@ -49,3 +49,44 @@ build path) to name the device-grant mechanism, then find it in the dump.
 
 GATE unchanged: if the device grant is baked into secure LPAR construction
 reachable only via `/dev_flash` / `sysmgr_ss`, STOP (permanent-brick boundary).
+
+## Update 2026-12-02 — ps2_entry code is NOT in the captured LV1 RAM
+
+Ran approach (b) exhaustively against the three live LV1 dumps
+(`lv1_mem_100000_300000.bin`, `..300000_700000..`, `..700000_800000..`,
+runtime vaddrs; scripts in `scratch/find_ps2_entry*.py`, `live_refs*.py`,
+`cprop_hunt.py`). The two format strings are at runtime:
+
+- `0x146669` `"ps2_entry : * power off pci bus failed.\n"`
+- `0x146699` `"ps2_entry : * power on pci bus failed.\n"`
+
+**No instruction anywhere in `0x100000–0x800000` materializes either address.**
+Checked every addressing mode: absolute `lis/ori|addi`, 8-byte TOC pointer slot
++ `ld rX,disp(r2)` (live `r2`/TOC = `0x351198`), TOC-relative direct
+`addis r2/addi`, and a constant-propagation sweep that tracks a base held in any
+GPR (`lis/addis/addi/ori/oris/mr/ld(r2)`) across local sequences. Zero hits.
+(The native `lv1.elf` is no help here: its layout is relocated at boot — the
+same strings sit at native `0x46d3a9`/`0x46d3d9`, a non-uniform shift, and have
+no static pointer/ref either.)
+
+INFERRED: the `ps2_entry` function that logs the PCI-bus power on/off result is
+not resident in the dumped LV1 window. Its rodata lives at `0x146669`/`0x146699`
+(inside the first dump, the same region where the disc-auth fn `FUN_00165a14`
+WAS found), but the code referencing it is elsewhere — most likely LV1 RAM
+outside `0x100000–0x800000`, or a secure/system-manager module mapped only
+transiently during LPAR construction.
+
+Bearing on the GATE: if `ps2_entry` is only mapped during secure LPAR build and
+not in persistent, peek/poke-reachable LV1 RAM, the device grant is **not**
+live-patchable (reboot-recoverable) and would require `/dev_flash` — the STOP
+boundary. Not yet proven; the live-vs-flash question is exactly research item 4.
+
+### Next
+1. Map the full LV1 RAM layout: dump below `0x100000` and `0x800000+` and
+   re-run `cprop_hunt.py` over the new ranges to see if `ps2_entry` is resident
+   anywhere in persistent LV1 RAM (if yes → candidate for a live poke; if no →
+   GATE likely hit).
+2. Cross-check with public sources (deepseek/opencode research →
+   `reference/AGY_LPAR_DEVICE_FINDINGS.md`): how LV1 builds a partition's device
+   list, whether the PS2-LPAR optical grant is in persistent LV1 or a secure
+   module, and whether an inter-lpar parameter can grant the drive post-build.

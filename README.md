@@ -18,12 +18,12 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Patch / install / test pipeline and durable HDD log | 10% | `██████████` 100% |
 | Netemu partition talks to the drive (open, DMA map, ATAPI commands) | 20% | `██████████` 100% |
 | Level 1: read sector 16 (ISO9660 signature) | 10% | `█████████░` 88.0% |
-| Disc authentication (likely required for any data read) | 15% | `████░░░░░░` 35.0% |
+| Disc authentication (likely required for any data read) | 15% | `████░░░░░░` 38.0% |
 | Level 2: emulator disc layer reads from the drive (boot) | 25% | `░░░░░░░░░░` 0% |
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-11-30. v10: region-0 storage_read(245) accepts (s0=0) AND completes (async result 0), but the buffer is 0x058000339b000000 -- not CD001, identical to the 248 READ(10). Region 0 completes with NO real content. Command path open (softemu init), content gate closed (disc auth status 5 at the 0x8204 partition). Code-porting ruled out: ported read code would be accepted but deliver nothing. Straight-from-drive via netemu is blocked at the auth/content gate._
+_Last update: 2026-12-02. ps2_entry logger strings 0x146669/0x146699 found but NO code in dumped LV1 RAM (0x100000-0x800000) references them (all addr modes + cprop); device-grant likely in undumped RAM or secure module - bears on live-patch GATE; next: full LV1 map + public-source research_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
