@@ -236,3 +236,35 @@ NOT fail-open (enables optical bring-up in netemu). Reboot (or re-poke back to t
 clears all four before any ordinary PS2 launch. Next console experiment: apply the 4 pokes live
 at XMB, launch the carrier under the region-0 read probe, and check whether region-0 now returns
 `CD001` instead of the `0x058000339b...` placeholder. See [[firmware-route-state]].
+
+## CONSOLE ATTEMPT 2026-12-02 (evening): lever ready, but the diagnostic flush pipeline is broken
+
+Validated the whole lever against the live console and attempted the region-0 read, but the
+probe's snapshot never reached HDD. Findings:
+
+- **Live addresses validated (PROVEN):** peeked all four stubs at XMB; they read EXACTLY the
+  offline-predicted stock words (`0x118ad8`/`ae0` = `386000014e800020`, `0x118ae8`/`af0` =
+  `386000004e800020`). The offline->live mapping (code base phys `0xFB000`) is confirmed. The
+  pokes apply and revert cleanly (poke + peek-verify both directions), reboot-recoverable.
+- **BLOCKER (not caused by the pokes): the region-0 read probe writes no snapshot to
+  `/dev_hdd0/tmp/netemu_log.bin` in the current console state.** All runs returned an all-zero
+  64 KiB log. Ruled out, each by a dedicated run: (a) the bd-setup pokes (the no-poke control
+  fails identically); (b) PS-tap timing (tried the tap at +7 s, +17 s, +27 s into the PS2 window;
+  measured boot->offline = 18 s and a 48 s PS2 window, 18 s..66 s); (c) the A+B / ss_server1
+  bypass patches (`tools/patch_all_live.py`) were STOCK (the recovery reboot cleared them, since
+  they are reboot-recoverable); re-applied all five and the flush STILL did not fire; (d) the
+  maintained runner `tools/run_test.py` fails the same way.
+- The last fresh snapshot was `snap_v11_046.bin` at 17:55 today, BEFORE the hard-freeze +
+  servo-recovery reboot. The flush broke somewhere across the `+0xc0`/branch-force experiments
+  and that power-cycle. Candidate causes not yet tested: the carrier ISO's per-game webMAN
+  `.CONFIG` is disabled (`Buzz! The Schools Quiz (Europe).iso.CONFIG.agy-off`, and
+  `SCES_549.41.CONFIG.agy-off`) — an 80-byte netemu patch blob agy turned off; and the inserted
+  physical disc (SCES_549.41) may be interfering with the carrier boot (the `/dev_bdvd` listing
+  was unstable across runs). Both touch owner/agy-managed console state.
+- Console left CLEAN after every run: stock netemu `bad3e45c`, all four stubs stock, all five
+  `patch_all_live` patches reverted to stock, XMB online.
+
+**Next:** restore the diagnostic flush before re-testing the lever — re-enable the carrier's
+`.CONFIG` (rename `.agy-off` back) and/or resolve the physical-disc interference, then reproduce
+a fresh placeholder snapshot (the known-good baseline) and only then apply the 4 bd-setup pokes
+and read region-0. The lever itself is fully analysed and staged. See [[firmware-route-state]].
