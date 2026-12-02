@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-02. v11: guest-side auth dead - 0x5004/0x46 (Authenticate BD Drive) ALSO returns status 5 from 0x8204, like 0x29. Device confirmed bus4/dev2 (optical). Post-0x46 read still placeholder. Secure SS-manager (ss_server1) wall confirmed from guest side; lever must be LV1-transition or the secure manager itself. Stock restored (bad3e45c), console fail-open._
+_Last update: 2026-12-02. LV1 mechanism pinned: 0x167d50 is the AUTHORIZED 0x5004 sender (privileged LPAR-mgr context, unlike guest). Netemu load (0x165a14) reaches it only via a disc-setup branch (0x165a3c-0x165b44 -&gt; 0x165b50 loop) that the netemu launch does NOT take = 'no optical support'. Lever = force netemu into that branch (+maybe param 0x02-&gt;0x46) so the privileged path authenticates the drive for the netemu partition. Next: verify branch condition offline, then timed live LV1 poke + read._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

@@ -96,3 +96,38 @@ from the `0x8204` partition — all return status 5. Guest-side authenticate is
 dead. The lever must be outside the guest (LV1/GameOS transition, or the secure
 SS manager itself). Next: offline RE of `ss_server1.elf` — origin of status 5 and
 whether the netemu AUTH ID (`0x1020000003000001`) can be made to pass.
+
+## Mechanism pinned (PROVEN by LV1 decode 2026-12-02) + the exact lever target
+
+- `0x167d50` = the **authorized 0x5004 sender** (`li r4,0x5004; li r5,0x5000`;
+  build header via `0x167dcc`, send via `0x16f890`, read reply via `0x168178`).
+  It runs in the privileged LPAR-manager (HV proc 9) context, so its 0x5004 is
+  accepted — unlike the guest vuart (status 5). It is called ONLY from the
+  load/unload workers (sites `0x165a8c`,`0x165b58`,`0x165cd4`), always with the
+  param in r3 (`0x5a`/`0x02`/`0x1e`).
+- Load worker `0x165a14` (entry `0x1659c0`, reads args from the load object at
+  +56/+64/+72) and unload `0x165bfc` (entry `0x165980`) are SS-storage
+  method-table handlers = SLL **Load/Unload GOS** (`0x14004`/`0x14005`). Netemu
+  load DOES go through `0x165a14`.
+- Inside `0x165a14`, the disc-setup retry loop (`0x165b50`..`0x165b90`,
+  `li r3,2; bl 0x167d50`, counter 0..59) is a CONDITIONAL sub-path, reached only
+  when the branch chain at `0x165a3c`..`0x165b44` holds (results of
+  `0x16d378`/`0x166358`/`0x1819c0` on the load-object args r29/r30). The netemu
+  launch does NOT satisfy it → the disc-setup call never runs for netemu. This
+  is exactly the "no optical disc support in ps2_netemu" behaviour, and why
+  "patch E" (`0x165b54`) had no effect: that site was never executed.
+
+### The lever (next console experiment, firmware route, reboot-recoverable)
+Force the netemu load through the disc-setup branch so the privileged
+`0x167d50` issues the drive op for the netemu partition's drive. Two coordinated
+live LV1 pokes, timed at the GameOS→netemu transition:
+1. flip the gating branch at `0x165a3c`..`0x165b44` so netemu enters the
+   `0x165b50` disc-setup loop (candidate: neutralise the `bc` at `0x165b44`
+   and/or `0x165b4c` that skip to `0x165bb4`);
+2. if param `0x02` (load) does not itself authenticate, change the loop param
+   `0x165b54 li r3,2` → `li r3,0x46` (Authenticate BD Drive), optionally add a
+   `0x52` pass.
+Then run the existing region-0 read probe; SUCCESS = `CD001`. Restore stock
+before any further PS2 launch (optical-opening probe is not fail-open).
+UNKNOWN: whether `0x02` already authenticates, and whether the branch flip is
+safe mid-launch — verify the branch condition offline before poking.
