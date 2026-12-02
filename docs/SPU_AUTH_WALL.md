@@ -78,3 +78,21 @@ Next console experiment = option 1 (NOP the load reset at the transition), since
 it is the cheapest and reboot-recoverable. Build a probe variant that applies the
 NOP live at the transition, then runs the existing region-0 read, and restore
 stock before any further PS2 launch (an optical-opening probe is NOT fail-open).
+
+## v11 result (PROVEN 2026-12-02, snap_v11_046.bin)
+
+Added `0x5004/0x46` (Authenticate BD Drive) before the region-0 read, plus a
+device-identity record. Fresh run (marker `...000b`, `now=0x7baaf222`):
+
+- device identity: `of=1, bus=4, dev=2` — the opened (type-5) node is bus 4 dev 2,
+  this project's established optical mapping (`disc.c` "optical drive bus 4,dev 2").
+- `0x5004/0x46` → status **5** (`+0xcf8=0x05..05`), but a BD-drive-specific reply
+  (`+0xd20=0x0000000580008688`) — the secure manager routed it through drive-auth
+  logic and rejected the guest caller.
+- post-`0x46` region-0 read unchanged: `s0=0, ares=0, d0=0x058000339b000000`.
+
+CONCLUSION (PROVEN): NO guest-issued auth param (`0x29` or `0x46`) is accepted
+from the `0x8204` partition — all return status 5. Guest-side authenticate is
+dead. The lever must be outside the guest (LV1/GameOS transition, or the secure
+SS manager itself). Next: offline RE of `ss_server1.elf` — origin of status 5 and
+whether the netemu AUTH ID (`0x1020000003000001`) can be made to pass.
