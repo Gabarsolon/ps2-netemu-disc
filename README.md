@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-03. public-source report: 0x8202 grant vs 0x8204 - auth is privileged-caller (proc 3/9 ss 0x5004), not a grant word; 3 ranked RAM-only tests_
+_Last update: 2026-12-03. console test 3: un-gated sysmgr_ss 0x5004/0x46 authenticate at transition (persistent surface) + bd-setup = NEGATIVE; placeholder region-0, froze exit teardown_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

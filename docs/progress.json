@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-03",
-  "note": "public-source report: 0x8202 grant vs 0x8204 - auth is privileged-caller (proc 3/9 ss 0x5004), not a grant word; 3 ranked RAM-only tests",
+  "note": "console test 3: un-gated sysmgr_ss 0x5004/0x46 authenticate at transition (persistent surface) + bd-setup = NEGATIVE; placeholder region-0, froze exit teardown",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

@@ -331,3 +331,29 @@ Remaining straight-from-drive path = 0x8202/softemu (ps2_softemu retains CDVD/AT
 under the drive-owning 0x8202 profile; large new effort, no public netemu precedent). Proven
 fallback (a copy) = rip dev_bdvd -> HDD PS2 ISO. Console left clean (stock netemu bad3e45c, all
 pokes/patches stock, dev_bdvd remounted, XMB online). See [[firmware-route-state]].
+
+## CONSOLE ATTEMPT 2026-12-03 (test 3): AUTHENTICATE lever (un-gate sysmgr_ss 0x5004/0x46) -> NEGATIVE
+
+Offline RE (our own sysmgr_ss.elf disasm) found the ONLY 0x5004/op-0x46 (Authenticate
+BD Drive) caller in sysmgr_ss: `0x8001d998 bl 0x80026eb0` (0x80026eb0 = `li r3,0x46; bl
+0x80026e08`; 0x80026e08 = generic 0x5004 issuer via sender 0x8002be44/0x8002bf50, retry
+up to 59x). It sits in the "unload guestos" / partition-teardown function `0x8001d84c`,
+GATED at `0x8001d994` by `blt cr7,0x8001d9b0` (skip authenticate when r29<0). r29 is
+forced negative when PS2-emu mode word [c0000578] == 1 or 0x11 -> netemu path skips the
+authenticate; softemu-class modes fall through and authenticate. This is on the
+sysmgr_ss text surface PROVEN to PERSIST through the PS2 transition.
+
+Console test: installed v12 probe, applied 5 A+B patches, poked the gate NOP
+(0x118994: 419c001c->60000000) PLUS the 4 bd-setup pokes (power + bd-drive setup),
+launched carrier (60s). Fresh snapshot (sha 9cedffc0):
+- region0_read.first8 = 0x058000339b000000 (placeholder), delivered=placeholder
+- atapi_read10 = inq_stale, 0 sector bytes
+- guest 0x5004/0x46 = status 0x5 (guest LAID rewrite, expected)
+
+Forcing the sysmgr_ss authenticate at the transition did NOT deliver real sectors to
+the netemu guest. The un-gated authenticate 59x-retry stalled the PS2->XMB EXIT
+teardown (webMAN did not return in 3 min; recovered via AC cycle + servo power-on).
+NOT fail-open. Consistent with the proven de-auth on 0x8204 LPAR takeover: any auth
+established at teardown is undone when the netemu LPAR is constructed. Power + bd-setup
++ authenticate (full softemu-equivalent sequence) from the persistent sysmgr_ss surface
+is still insufficient. Console left clean (stock bad3e45c, patches stock, pokes cleared).
