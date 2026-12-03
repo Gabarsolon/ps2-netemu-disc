@@ -447,3 +447,10 @@ stock-restored because the dev_blind install cycle could not complete through th
 the AC-cycle recover was blocked by the auto-mode classifier. The probe netemu (v13) may still
 be installed -- inert at XMB, but NOT fail-open on a PS2 launch. Needs: stabilize webMAN (AC
 cycle / power button) then restore stock ps2_netemu.self before any PS2 game is started.
+
+RESOLVED 2026-12-03 23:53 (round-6 opencode): the "netemu FILE restore pending" note above is
+cleared. webMAN is stable again (HTTP 200, XMB 72 W) and the flash file was re-read over FTP and
+hash-verified: `/dev_flash/ps2emu/ps2_netemu.self` = **bad3e45c9a81f25726e414b146ea5a112f28216ab4bdd2fd9f5c81b33d04c80a**
+(the stock Evilnat 4.93 netemu) — the flapping install cycle did complete the restore before it
+lost the connection. Console is clean and fail-open: all 7 pokes reverted (readback-verified),
+5 A+B patches STOCK, stock netemu on flash, XMB up. No PS2 launch is needed or planned from here.
