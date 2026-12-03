@@ -357,3 +357,28 @@ NOT fail-open. Consistent with the proven de-auth on 0x8204 LPAR takeover: any a
 established at teardown is undone when the netemu LPAR is constructed. Power + bd-setup
 + authenticate (full softemu-equivalent sequence) from the persistent sysmgr_ss surface
 is still insufficient. Console left clean (stock bad3e45c, patches stock, pokes cleared).
+
+## CONSOLE ATTEMPT 2026-12-03 (test 4): P1-B drive-off skip + auth lever -> NO FREEZE, but no fresh snapshot (INCONCLUSIVE on read)
+
+Round-4 lever (opencode step-5-preview analysis, every offset byte-verified vs
+local_only/lv1_mem_100000_300000.bin; reference/AGY_ROUND4_FINDINGS.md section 5):
+keep the test-3 AUTH gate NOP (0x118994: 419c001c->60000000) + the 4 bd-setup pokes,
+PLUS P1-B: skip the teardown drive-OFF so the un-gated 0x5004/0x46 authenticate is the
+LAST privileged drive op before the netemu LPAR is constructed.
+  0x1189bc: beq cr7,0x8001d9c8 (419e000c) -> uncond b 0x8001d9c8 (4800000c)
+  skips 0x8001d9c0/c4: li r3,0; bl 0x80032fa8 (HV 0x139 drive-OFF)
+All on the persistent sysmgr_ss text surface. Applied + readback-verified (6/6).
+
+RESULT:
+- NO FREEZE. webMAN returned cleanly, console stayed at XMB (contrast test 3, which
+  hung the PS2->XMB exit on the auth 59x retry). P1-B removing the drive-off let the
+  auth path complete without stalling the exit. That is a real behavioural change.
+- BUT no fresh snapshot: /dev_hdd0/tmp/netemu_owned_snapshot.bin still held test-3's
+  file (sha 9cedffc0, byte-identical). The probe's TERMINAL snapshot gate (count==100
+  over the 20s window) did not fire on the clean/fast return -- same "stale now" class
+  as the +0xc0 note (lines ~170). So region-0/auth status for THIS run is UNKNOWN.
+
+Net: the drive-off-skip hypothesis could not be read out because the probe does not
+snapshot on a clean fast auto-return. NEXT = probe build change (flush on clean return,
+not only on a stalled TERMINAL tick), then re-run the same lever. Console left clean
+(stock bad3e45c, all 6 pokes reverted, all 5 A+B patches STOCK, XMB up).

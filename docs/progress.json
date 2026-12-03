@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-03",
-  "note": "console test 3: un-gated sysmgr_ss 0x5004/0x46 authenticate at transition (persistent surface) + bd-setup = NEGATIVE; placeholder region-0, froze exit teardown",
+  "note": "console test 4: P1-B drive-off skip removed the auth exit-hang (clean return) but probe didn't snapshot -> read inconclusive; next = probe flush-on-clean-return build",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

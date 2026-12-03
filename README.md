@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-03. console test 3: un-gated sysmgr_ss 0x5004/0x46 authenticate at transition (persistent surface) + bd-setup = NEGATIVE; placeholder region-0, froze exit teardown_
+_Last update: 2026-12-03. console test 4: P1-B drive-off skip removed the auth exit-hang (clean return) but probe didn't snapshot -&gt; read inconclusive; next = probe flush-on-clean-return build_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

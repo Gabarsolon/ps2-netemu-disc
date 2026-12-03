@@ -1,0 +1,45 @@
+You are working in the repo C:\Users\remus\ps2-netemu-disc (PS3 CECH-25xx, Evilnat 4.93 + Cobra).
+GOAL: make ps2_netemu.self (the 0x8204 LPAR) read the inserted physical PS2 disc (TDU SLES_544.66)
+straight from the Blu-ray drive. Everything is owner's own hardware-compatibility work; live LV1 RAM
+pokes only (reboot-recoverable), no /dev_flash writes.
+
+CONSTRAINT: do NOT use WSL or any Linux distro. WSL is being shut down. Use only Windows-native tools
+(PowerShell, Git Bash, python, pyghidra) on C: paths. No wsl.exe, no /mnt/ paths, no usbipd.
+
+READ FIRST (project-internal, PROVEN):
+- docs/SPU_AUTH_WALL.md   (all console attempts, the 0x167d50 LV1 sender, the sysmgr_ss vtables,
+  the persist-vs-revert asymmetry, and the THREE console negatives + the new test-3 negative)
+- reference/AGY_8202_GRANT_FINDINGS.md   (0x8202 vs 0x8204, grant, the P1/P2/P3 experiments)
+- disasm: local_only/normal_exit_analysis/sysmgr_80000000.asm  (sysmgr_ss, vaddr 0x80000000, phys base 0xFB000)
+- LV1 RAM dumps: local_only/lv1_mem_100000_300000.bin (base phys 0x100000), lv1_mem_300000_700000.bin
+
+STATE OF PLAY (all PROVEN on console, do NOT re-derive):
+- 0x8204 LPAR: lv1_open_device(4,2)=0, DMA maps OK, but region-0 read completes with 0 bytes
+  (placeholder 0x058000339b000000); ATAPI READ(10) 0 bytes. Guest-side 0x5004/0x29,0x13,0x46 all
+  return ss status 0x5 (Dispatcher Mgr rewrites the guest's LAID -> structurally rejected).
+- NEGATIVE test 1: 4-poke bd-setup lever (power + bd-drive setup via sysmgr_ss T3 impls) -> no effect.
+- NEGATIVE test 2: software-release dev_bdvd (GameOS unmount) -> no effect.
+- NEGATIVE test 3 (NEW): the ONLY 0x5004/op-0x46 (Authenticate BD Drive) caller in sysmgr_ss is
+  0x8001d998 (-> 0x80026eb0 -> 0x80026e08 generic issuer -> sender 0x8002be44/0x8002bf50, 59x retry).
+  It lives in the "unload guestos" teardown fn 0x8001d84c, gated at 0x8001d994 (blt cr7,0x8001d9b0;
+  skip when mode word [c0000578]==1 or 0x11). We NOP'd the gate (persistent sysmgr_ss surface) +
+  applied the 4 bd-setup pokes. Result: region-0 STILL placeholder, guest 0x5004/0x46 still status 5.
+  The authenticate 59x-retry stalled the PS2->XMB exit teardown. INFERENCE: any auth established at
+  the GameOS->PS2 teardown is UNDONE when the 0x8204 netemu LPAR is subsequently constructed.
+- KEY ASYMMETRY (PROVEN): sysmgr_ss text pokes (phys 0x118xxx / vaddr 0x8001dxxx) PERSIST through the
+  PS2 transition; LV1 LPAR-manager text (0x165xxx, 0x167d50) REVERTS (reloaded/reverified at handoff).
+- Mode word c0000578 (sysmgr_ss global): value 1/0x11 = netemu-class (skips auth); other = softemu-class.
+
+TASK: given test-3's inference (auth undone on 0x8204 LPAR construction), find the SINGLE best next
+console-testable lever. Candidates to evaluate with EXACT offsets from the dumps above:
+  (a) WHERE in the 0x8204 LPAR-construction path the drive is de-authed/re-init'd for the SW partition,
+      and whether that site is on the PERSISTENT sysmgr_ss surface (pokeable) or the reverting LV1 text.
+  (b) The mode word c0000578: who WRITES it, what value netemu vs softemu get, and whether forcing the
+      softemu value (so the whole softemu construction path runs) is a single persistent poke.
+  (c) P3 (run netemu guest under selector 2 / 0x8202): the exact sysmgr_ss PS2_SW record image-path
+      string offset to overwrite with ps2_netemu.self, + the param-block fix-up, all RAM-resident.
+Rank them. For the top pick give: exact phys/vaddr, stock bytes (verify against the dumps), the poke,
+why it should survive the transition, the expected probe signature for success (region-0 first8 != the
+placeholder, or 0x5004/0x46 status != 5), and the failure/risk mode. Mark every claim PROVEN-internal /
+INFERRED / UNKNOWN with file:line citations. Do NOT invent offsets; if a byte isn't in the dumps, say so.
+Write the report to reference/AGY_ROUND4_FINDINGS.md.
