@@ -18,12 +18,12 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Patch / install / test pipeline and durable HDD log | 10% | `██████████` 100% |
 | Netemu partition talks to the drive (open, DMA map, ATAPI commands) | 20% | `██████████` 100% |
 | Level 1: read sector 16 (ISO9660 signature) | 10% | `█████████░` 88.0% |
-| Disc authentication (likely required for any data read) | 15% | `██████░░░░` 65.0% |
+| Disc authentication (likely required for any data read) | 15% | `███████░░░` 68.0% |
 | Level 2: emulator disc layer reads from the drive (boot) | 25% | `░░░░░░░░░░` 0% |
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-03. round-6 addendum: sysmgr data segment mapped (phys = vaddr-0xc0000000+0x793000, 100% byte-verified; extra-param struct at 0x7a035b, length byte 0x7a035f); LPAR SPP records mapped with P3 image-path anchor at phys 0x12b238; 4.93 vsh.self pulled read-only + decrypted, stock selector sites found at VSH 0xd4e28/0xd4e34 (0x8202/0x4F0) vs 0xd4e40/0xd4e4c (0x8204/0x40); P3 step 2 needs an LV2/VSH-surface decision_
+_Last update: 2026-12-04. round-7 P3 plan (reference/AGY_ROUND7_P3_PLAN.md): executable live-poke procedure to run ps2_netemu.self under the 0x8202 soft profile. Verified this session: SW/NE LPAR record strings byte-exact in the LV1 dump (phys 0x12b238/0x12b528, NE authority at 0x12b500); 4.93 VSH launch pair confirmed at ELF 0xd4e28/0xd4e34 with live addresses 0x16d4e28/0x16d4e34 (VSH base 0x910000, webman_debug_mem.h); 4.93 sysmgr selector-2 decode mapped (ability bit 0x8 gate at 0x8001bff4, mode 2 at 0x8001c090, construct bl 0x80020d78 at 0x8001c078); Cobra hook param compare located at live 0x00530830 (r31=op, r30=block) with the inlined build_netemu_params at 0x005308dc..0x0053097c; param fix-up trampoline (30 words) generated + decode-verified. Steps 1-3 = 6 live pokes on proven-durable surfaces; step 4 optional and NOT required (soft class +0x78 is a stub, probe self-writes its snapshot). Open: which SM object a GameOS 0x8202 request resolves to (read-only pre-flight in the plan)._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
