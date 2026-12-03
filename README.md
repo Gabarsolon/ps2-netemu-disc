@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-03. test 6: (C) ability-strip NOP NEGATIVE; A+C eliminated, P3 only lever left; webMAN unstable post-test, stock-restore pending_
+_Last update: 2026-12-03. round-6 addendum: sysmgr data segment mapped (phys = vaddr-0xc0000000+0x793000, 100% byte-verified; extra-param struct at 0x7a035b, length byte 0x7a035f); LPAR SPP records mapped with P3 image-path anchor at phys 0x12b238; 4.93 vsh.self pulled read-only + decrypted, stock selector sites found at VSH 0xd4e28/0xd4e34 (0x8202/0x4F0) vs 0xd4e40/0xd4e4c (0x8204/0x40); P3 step 2 needs an LV2/VSH-surface decision_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

@@ -349,3 +349,102 @@ between them.
 - OPD/export table scan of the ELF data segment: `c00067d0 = 0x80020d78`, `c0006740 = 0x80020b88`,
   `c0006728 = 0x80020b28`, `c0006710 = 0x80020adc`, `c00066f8 = 0x80020a70`, `c0005e40 =
   0x8001dca0`, `c0005ca8 = 0x8001db08`, `c00051f8 = 0x80018e60`, `c0007628 = 0x80026adc`.
+
+---
+
+## 10. Addendum (same round, console read-only follow-up): the sysmgr data segment, the LPAR records, and the P3 anchors
+
+Console at `192.168.0.169` was up (webMAN 200, XMB 73 W) for this part. Everything below is
+`/peek.lv1`-class **read-only** work or local dump analysis — no pokes, no PS2 launch, no
+`ps2_netemu.self` change. One transient `RemoteDisconnected` storm mid-scan recovered on its own;
+no power cycle was needed (the console stayed at 73 W throughout).
+
+### 10.1 The data segment maps at `phys = vaddr − 0xc0000000 + 0x793000` — now byte-verified
+
+`[PROVEN-internal]` The §3 statement "the struct is not in the local dump" was true only of
+`lv1_mem_100000_300000.bin`. The wider local dumps carry it: the OPD entry `[0, 0x80020d78]` sits
+at **phys `0x7997c8`** and `[0, 0x800206dc]` at **phys `0x799600`** in
+`local_only/lv1_mem_700000_800000.bin` (base `0x700000`), matching the ELF's vaddrs `c00067c8` /
+`c0006600` exactly; the value `0xc000d35b` sits at **phys `0x79f478`** = `c000c478 + K`. And the
+whole file-backed data LOAD `vaddr 0xc0000000..0xc000ce88` matches the ELF **52857/52872 bytes =
+100 %** at that K (the single divergence is one live-updated word at `c0000588`, i.e. the `c0000580`
+config dword). So:
+
+| item | vaddr | phys (peekable) |
+|---|---|---|
+| extra-param struct base | `c000d35b` | **`0x7a035b`** |
+| extra-param length byte | `c000d35f` | **`0x7a035f`** |
+| extra-param payload | `c000d36b` | **`0x7a036b`** |
+| PS2 backend byte | `c000d208` | `0x7a0208` |
+| config dword | `c0000580` | `0x798580` |
+| ps2-type dword | `c000d250` | `0x7a0250` |
+| `TOC[c000c478]` slot | `c000c478` | `0x79f478` |
+
+`[PROVEN-internal]` Note for the record: the *sysmgr text* windows from §8.2 hold only for the
+`+0xFB000`/`+0x10B000` text windows; the **data** window is this third, independent mapping. A live
+`peek.lv1` sweep of `0x100000..0x300000` (3840 × 512-byte views, read-only) confirms the OPD/TOC
+signatures are absent there.
+
+`[INFERRED]` In the Nov-8 snapshot the region `0xc000d030..0xc000dd58` — which contains the struct —
+holds LV1 allocator chunks (0x55 fill between 40-byte allocations), i.e. the struct was not
+populated at that moment. Consistent with the §4 no-op inference, but not proof of it (the dump
+predates the current test builds).
+
+### 10.2 The LPAR SPP records — P3's step-1 anchor, in the dump and in place-replaceable
+
+`[PROVEN-internal]` `local_only/lv1_mem_100000_300000.bin` carries the LV1 LPAR record table
+(`PS2_SW_LPAR` / `PS2_NE_LPAR`), with the image paths this project needs:
+
+| field | PS2_SW record | PS2_NE record |
+|---|---|---|
+| authority ID | `10 20 00 00 03 00 00 01` @ `0x12b210` | same @ `0x12b510` |
+| name | `PS2_SW_LPAR` @ `0x12b218` | `PS2_NE_LPAR` @ `0x12b518` |
+| **image path** | **`/local_sys0/ps2emu/ps2_softemu.self` @ `0x12b238`** | `/local_sys0/ps2emu/ps2_netemu.self` @ `0x12b528` |
+| live ability word | `0201226d` @ `0x12b36c` | `00412265` @ `0x12b65c` |
+
+`[PROVEN-internal]` P3 step (1) is therefore a single in-place string overwrite at phys `0x12b238`:
+`ps2_softemu.self` (16 chars) → `ps2_netemu.self` (15 chars + NUL) fits entirely inside the
+existing allocation, leaving the stale trailing `f` after the NUL — exactly the fix
+`reference/AGY_8202_GRANT_FINDINGS.md` §P3 describes, now with a verified address, and it is a live
+LV1 RAM write (reboot-recoverable, no `/dev_flash`).
+
+### 10.3 The VSH selector sites from the 4.93 dump are NOT the patch sites — needs a fresh derivation
+
+`[PROVEN-internal]` The two addresses quoted for P3 step (2) (`0xC4E34`/`0xC4E28` CEX) hold
+ordinary VSH-looking code in the current dump (`0xc4e28: e8690630 4bffdef9`, `0xc4e34: 3bde0001
+7f9df800`), not the `0x8204`/`0x40` constants. `[UNKNOWN]` Those numbers are from a different
+firmware/surface; the 4.93 selector sites must be re-derived. `[PROVEN-internal]` There is no 4.93
+`vsh.elf` in this project (`local_only/fw493/` holds lv0/lv1/lv2 and the SPU modules only; the
+`vsh.elf` present is from `local_only/fw355/`), so the next step for P3 is to pull
+`/dev_flash/vsh/module/vsh.self` off the console (read-only, via the proven `dev_blind?1` + FTP
+route) and derive the real `li r3,0x8204` / size sites there.
+
+### 10.4 P3 step (2) is now byte-exact: the stock 4.93 VSH selector sites
+
+`[PROVEN-internal]` `local_only/fw493/` has no `vsh.self`, so the console copy was pulled
+**read-only** over FTP (`ftp://192.168.0.169/dev_flash/vsh/module/vsh.self`, 3,136,560 bytes,
+sha256 `4135c4a5…e471d6`, kept at `local_only/vsh_493.self`) and decrypted with the project's APP-key
+decoder (`tools/p0g_vsh_decrypt.py` + `reference/buzz-netemu-build/selfdec.py`, key vault
+`…\ps3buzz-plugin\research\load10\key_vault.cpp`) to `local_only/vsh_493.elf`
+(`keyrev=0x1c self_type=4 version=0x0004009300000000`, text `vaddr 0x10000`, `filesz 0x6abea8`,
+data `vaddr 0x6c0000`). Both stay under `local_only/` (gitignored).
+
+`[PROVEN-internal]` The stock 4.93 VSH PS2-restart dispatcher (VSH **virtual** addresses; the round-4
+doc's `0xC4E28/0xC4E34` are these minus VSH's `0x10000` base):
+
+| VSH vaddr | word | instruction | meaning |
+|---|---|---|---|
+| `0xd4e28` | `38a004f0` | `li r5,0x4F0` | **selector-2 (softemu) parameter size** |
+| `0xd4e34` | `60638202` | `ori r3,r3,0x8202` | **selector-2 opcode** (`0x82`\|`0x02`) |
+| `0xd4e40` | `38a00040` | `li r5,0x40` | **selector-4 (netemu) parameter size** |
+| `0xd4e4c` | `60638204` | `ori r3,r3,0x8204` | **selector-4 opcode** (`0x82`\|`0x04`) |
+| `0xd4e7c` | `38c00000` | `li r6,0x0` | common tail |
+| `0xd4e80` | `4bfe6219` | `bl 0x2b099` | the shutdown-packet sender both paths share |
+
+`[INFERRED]` So P3's step (2) is a **VSH/LV2-surface** change (force the branch at `0xd4e3c`'s caller
+to take the `0xd4e28` path instead of the `0xd4e40` path). That is outside this session's stated
+constraint of live **LV1** RAM pokes, and the LV1 text window in `lv1_mem_100000_300000.bin` contains
+**no** `0x8204`/`0x8202` immediate compares (verified: 0 hits for nine encodings), so the selector
+dispatch in LV1 works on the extracted low byte — the exact LV1 branch is still to be derived. P3
+therefore needs either (a) an LV2/VSH live poke decision from the owner, or (b) an LV1-surface
+re-derivation of the LPAR-manager selector-4 branch. Flagged, not assumed.
