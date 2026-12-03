@@ -174,7 +174,7 @@ static __attribute__((noinline)) u64 vuart_auth(
 static __attribute__((noinline)) void probe_store(u64 a,u64 oret,u64 cret,u64 boot,u64 path,u64 requests) {
     volatile u64 *l=(volatile u64 *)a;
     l[L_OPEN]=oret; l[L_CLOSE]=cret; l[L_PMARK]=PROBE_MARK;
-    l[0xc00/8]=0x4f574e375a00000cULL; /* OWN7Z v12: v11 records + self-delivery at TERMINAL */
+    l[0xc00/8]=0x4f574e375a00000dULL; /* OWN7Z v13: v11 records + TERMINAL self-delivery + clean-return flush */
     l[0xc08/8]=requests; l[0xc10/8]=boot; l[0xc18/8]=path; fence();
 }
 
@@ -373,10 +373,12 @@ static int hdd(void) {
         Q(0x241c888)==0 && Q(0x241c890)==0 && Q(0x241c898)==0 && W(0x3055180)==0;
 }
 static void phase(u32 p) { M->control=(M->control&0xffffffff00000000ULL)|p; fence(); }
-/* v12: the sector build + HDD write, shared by the TERMINAL tick and the
+/* v12/v13: the sector build + HDD write, shared by the TERMINAL tick and the
  * shutdown hook. Every gate is re-verified inside; publishing moves the
- * mailbox to CONSUMED so exactly one write lands per ownership. */
-static __attribute__((noinline)) void write_snapshot(u64 result);
+ * mailbox to CONSUMED so exactly one write lands per ownership. v13 adds the
+ * `fast` delivery: the stalled path keeps the full 20s/count==100 facts, the
+ * clean auto-return path flushes the honest partial timer instead. */
+static __attribute__((noinline)) void write_snapshot(u64 result,u64 fast);
 static void tick(void) {
     u64 lease=valid();
     if (!lease) return;
@@ -412,19 +414,25 @@ static void tick(void) {
      * disc-init never reaches a clean shutdown, so the shutdown-hook snapshot
      * would never fire. Publish at TERMINAL instead; write_snapshot re-verifies
      * lease/ui(2)/hdd/timing/patterns and is idempotent (after it runs,
-     * control is CONSUMED). */
-    write_snapshot(0);
+     * control is CONSUMED). v13: a launch that returns cleanly before the
+     * window closes never reaches this tick; that case is flushed from the
+     * shutdown hook (write_snapshot_fast, partial-timer facts). */
+    write_snapshot(0,0);
 }
 u64 owned_refresh(u64 a,u64 b,u64 c,u64 d,u64 e,u64 f,u64 g,u64 h) {
     u64 result=native_refresh(a,b,c,d,e,f,g,h); tick(); return result;
 }
-static __attribute__((noinline)) void write_snapshot(u64 result) {
+static __attribute__((noinline)) void write_snapshot(u64 result,u64 fast) {
     u64 lease=valid();
     if (!lease || (u32)M->control!=TERMINAL || !ui(2) || !hdd()) return;
-    u64 now=__builtin_readcyclecounter(), last=M->last;
-    if (!M->start || M->start<M->boot || last<M->start ||
-        last-M->start<DELAY || M->count!=100 || now<last ||
+    u64 now=__builtin_readcyclecounter(), last=M->last, count=M->count;
+    if (!M->start || M->start<M->boot || last<M->start || now<last ||
         now-last>120ULL*(1ULL<<26)) return;
+    /* v13: fast=1 is the clean auto-return flush. Its timer facts are the
+     * honest partial run (at least one tick, window not yet closed); every
+     * other gate stays identical to the stalled self-delivery. */
+    if (fast ? (count<1 || count>100 || last-M->start>=DELAY)
+            : (last-M->start<DELAY || count!=100)) return;
     if (lease>1 && !patterns(lease)) return;
     u64 marker=M->control;
     if (valid()!=lease || M->control!=marker || !ui(2) || !hdd()) return;
@@ -463,10 +471,41 @@ static __attribute__((noinline)) void write_snapshot(u64 result) {
     }
     (void)stock_ufs_close(fd);
 }
+/* v13: clean auto-return flush. A physical-disc launch that returns to the
+ * XMB before the DELAY window closes never reaches the TERMINAL tick, so
+ * v12 wrote nothing on that path (test 4: stale snapshot, no fresh records).
+ * Enter only from the disc-init shutdown hook, promote through the same
+ * guarded ladder as the tick, and deliver with the partial-timer facts.
+ * Fail-open: any unexpected state leaves the mailbox and the stock path
+ * untouched. */
+static __attribute__((noinline)) void write_snapshot_fast(u64 result) {
+    u64 lease=valid();
+    if (!lease) return;
+    if ((u32)M->control!=TIMER) return;
+    u64 last=M->last,count=M->count;
+    if (!M->start || M->start<M->boot || last<M->start ||
+        count<1 || count>100 || last-M->start>=DELAY) return;
+    if (!ui(0) || !hdd()) return;
+    if (lease>1 && !patterns(lease)) return;
+    phase(PUBLISHING);
+    if (valid()!=lease || !ui(0)) { phase(ABORTED); return; }
+    if (!hdd()) { phase(TIMER); return; }
+    phase(TERMINAL);
+    if (valid()!=lease || !ui(0)) { phase(ABORTED); return; }
+    if (!hdd()) { phase(TIMER); return; }
+    *(volatile u8 *)0x934161ULL=2; fence();
+    write_snapshot(result,1);
+}
 u64 owned_shutdown(u64 a,u64 b,u64 c,u64 d,u64 e,u64 f,u64 g,u64 h) {
     u64 result=native_shutdown(a,b,c,d,e,f,g,h);
-    /* Control is CONSUMED after a TERMINAL delivery, so this only fires when
-     * the guest exits before the tick pipeline completed (fast quit). */
-    if (a==0xb46100 && b==2 && Y(0x934161)==2) write_snapshot(result);
+    /* v13: two deliveries from the same hooked disc-init shutdown. reason==2
+     * is the stalled-exit retry: the tick already marked TERMINAL but the
+     * delivery was gated (control is CONSUMED after a landed write, so this
+     * cannot double-write). Otherwise the return was clean and fast: flush
+     * the partial-timer snapshot now, or nothing is ever recorded. */
+    if (a==0xb46100 && b==2) {
+        if (Y(0x934161)==2) write_snapshot(result,0);
+        else write_snapshot_fast(result);
+    }
     return result;
 }

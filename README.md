@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-03. console test 4: P1-B drive-off skip removed the auth exit-hang (clean return) but probe didn't snapshot -&gt; read inconclusive; next = probe flush-on-clean-return build_
+_Last update: 2026-12-03. v13 probe build: clean auto-return now flushes the partial-timer snapshot (offline gates all pass: decoder 8/8, build audits PASS, PC emulation 220/220); console test 5 (test-4 lever + v13 SELF) is next_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

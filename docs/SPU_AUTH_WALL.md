@@ -382,3 +382,12 @@ Net: the drive-off-skip hypothesis could not be read out because the probe does 
 snapshot on a clean fast auto-return. NEXT = probe build change (flush on clean return,
 not only on a stalled TERMINAL tick), then re-run the same lever. Console left clean
 (stock bad3e45c, all 6 pokes reverted, all 5 A+B patches STOCK, XMB up).
+
+UPDATE 2026-12-03: that probe build change is DONE offline (v13, see
+reference/AGY_ROUND5_PROBE_FIX.md): the disc-init shutdown hook now promotes
+through the same guarded TERMINAL ladder and flushes the honest partial-timer
+snapshot on a clean return; marker 0x4f574e375a00000d. Offline gates all pass
+(decoder 8/8, build store audits PASS, PC emulation PASS 220/220 cases, store-site
+coverage 249/249). SELF sha 646823b52da449d34733754069a5d2a37f92b6473bbd7776fae4bda5f6b9969d,
+NOT installed yet. The console test-5 run (same test-4 lever + v13 SELF through the
+owner-run installer) is the next action.

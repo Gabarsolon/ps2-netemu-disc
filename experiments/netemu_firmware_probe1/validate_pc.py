@@ -244,8 +244,8 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                     boundary={0x1ecc5c:'open',0x1ec760:'stat',0x1ed458:'write',0x1ecb10:'close'}.get(pc)
                     if boundary:
                         # v12 self-delivery fires the UFS write inside the refresh
-                        # (TERMINAL); the shutdown path stays valid for a fast quit
-                        # before the tick pipeline completes.
+                        # (TERMINAL); v13 adds the clean fast-return flush from the
+                        # shutdown hook (partial timer, same CONSUMED ordering).
                         assert kind in ('refresh','shutdown') and original==1 and not self.depth and self.phase()==4
                         assert self.get('r2')==TOC; self.calls.append(boundary)
                         if boundary=='open':
@@ -272,7 +272,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert sec==self.rd(self.native_return+0xc00,512)
                                 expected_count=len(self.vuart_requests)
                                 assert (expected_count==3) if q[3]&1 else expected_count==0  # v11: 0x29+0x13+0x46 on path&1, before close
-                                assert q[:3]==(0x4f574e375a00000c,(2 if q[3]&1 else 0),self.q(MAIL+40))
+                                assert q[:3]==(0x4f574e375a00000d,(2 if q[3]&1 else 0),self.q(MAIL+40))
                                 assert len(self.vuart_requests)==expected_count
                                 assert q[56:59]==(getattr(self,'repo_found',1),getattr(self,'repo_busid',4),getattr(self,'repo_devid',2)) if q[3]&1 else not any(q[56:59])
                                 assert q[48]==0x5052455130303031
@@ -546,6 +546,72 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             n=len(m.calls); m.call('shutdown'); assert m.calls[n:]==['original_shutdown']
             m.call('refresh'); assert m.reason_stores==1
         case('owned_full_normal_return_snapshot_oneshot',successful)
+        # v13: clean auto-return flush. A fast disc-mode return never reaches
+        # the TERMINAL tick, so the shutdown hook promotes through the same
+        # guarded ladder and delivers the honest partial-timer facts.
+        def fast_return(m):
+            startup(m); arm(m)
+            m.now+=1; m.call('refresh')
+            assert m.phase()==2 and m.q(MAIL+64)==1 and not m.sectors
+            m.now+=10*79800000
+            n=len(m.calls); m.call('shutdown')
+            assert m.calls[n:]==['original_shutdown','open','stat','write','write','close'],m.calls[n:]
+            assert m.phase()==4 and m.reason_stores==1 and len(m.sectors)==2
+            q=struct.unpack('>64Q',m.sectors[0])
+            assert q[2]&0xffffffff==3 and q[4:6]==(0xb46100,2) and q[6]==0xfedcba9876543210
+            assert q[8:20]==tuple(m.state()) and q[62:]==(0,0)
+            assert q[16]==1 and 0<=q[15]-q[14]<20*79800000,q[14:17]
+        case('clean_fast_return_flush_partial_timer',fast_return)
+        def fast_return_full_count(m):
+            # count can reach 100 before the 20s window closes; the fast facts
+            # are then count==100 with elapsed<DELAY, still before TERMINAL.
+            startup(m); arm(m); m.fq(MAIL+64,99); m.now+=1; m.call('refresh')
+            assert m.phase()==2 and m.q(MAIL+64)==100 and not m.sectors and not m.reason_stores
+            m.now+=10*79800000; m.call('shutdown')
+            assert m.phase()==4 and m.reason_stores==1 and len(m.sectors)==2
+            assert struct.unpack('>64Q',m.sectors[0])[16]==100
+        case('clean_fast_return_full_count_window_open',fast_return_full_count)
+        def fast_return_oncer(m):
+            startup(m); arm(m); m.now+=1; m.call('refresh'); m.now+=10*79800000
+            m.call('shutdown'); assert len(m.sectors)==2
+            n=len(m.calls); m.call('shutdown')
+            assert m.calls[n:]==['original_shutdown'] and len(m.sectors)==2
+            m.call('refresh'); assert len(m.sectors)==2
+        case('clean_fast_return_flush_oneshot',fast_return_oncer)
+        def fast_return_no_tick(m):
+            # No refresh tick ran (count==0): nothing is known about the timer,
+            # so the flush must stay fail-open.
+            startup(m); arm(m); m.now+=10*79800000; m.call('shutdown')
+            assert not m.sectors and not m.reason_stores and m.phase()==2
+        case('clean_return_without_tick_no_write',fast_return_no_tick)
+        def fast_return_hdd_broken(m):
+            startup(m); arm(m); m.now+=1; m.call('refresh')
+            m.fq(0x241c860,4,8)
+            m.now+=10*79800000; m.call('shutdown')
+            assert not m.sectors and not m.reason_stores and m.phase()==2
+        case('clean_return_hdd_gate_fails_no_write',fast_return_hdd_broken)
+        def fast_publication_race(m):
+            # A UI reason change between PUBLISHING and TERMINAL must abort
+            # the flush and leave the mailbox at ABORTED.
+            startup(m); arm(m); m.now+=1; m.call('refresh'); m.now+=10*79800000
+            done=[False]
+            def effect(x,pc):
+                if x.phase()==6 and not done[0]:
+                    x.fq(REASON,3,1); done[0]=True
+            m.effect=effect; m.call('shutdown')
+            assert done[0] and not m.sectors and not m.reason_stores and m.phase()==5
+        case('clean_return_publication_race_aborts',fast_publication_race)
+        def fast_hdd_race(m):
+            # An HDD anchor change after PUBLISHING resets the phase to TIMER
+            # so a later tick could retry; nothing is written.
+            startup(m); arm(m); m.now+=1; m.call('refresh'); m.now+=10*79800000
+            done=[False]
+            def effect(x,pc):
+                if x.phase()==6 and not done[0]:
+                    x.fq(0x241c860,4,8); done[0]=True
+            m.effect=effect; m.call('shutdown')
+            assert done[0] and not m.sectors and not m.reason_stores and m.phase()==2
+        case('clean_return_hdd_race_after_publishing_resets_timer',fast_hdd_race)
         def dma_zero(m): m.dma_addr=0; startup(m,1)
         case('probe_dma_alloc_zero',dma_zero)
         def map_fail(m): m.map_ret=1; startup(m,1)

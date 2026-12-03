@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-03",
-  "note": "console test 4: P1-B drive-off skip removed the auth exit-hang (clean return) but probe didn't snapshot -> read inconclusive; next = probe flush-on-clean-return build",
+  "note": "v13 probe build: clean auto-return now flushes the partial-timer snapshot (offline gates all pass: decoder 8/8, build audits PASS, PC emulation 220/220); console test 5 (test-4 lever + v13 SELF) is next",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

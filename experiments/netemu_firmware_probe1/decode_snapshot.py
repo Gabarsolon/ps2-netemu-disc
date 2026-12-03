@@ -17,6 +17,7 @@ def decode(data):
     need(q[0]==0x4f574e5345433100 and q[1]==0x1000000000200,'Wrong OWNSEC1 version/size')
     need(q[4:6]==(0xb46100,2),'Wrong shutdown context')
     m=q[8:20]; status=q[2]>>32
+    extension=int.from_bytes(data[512:520],'big') if len(data)>=1024 else 0
     need(status in STATUSES and q[2]&0xffffffff==3,'Wrong terminal marker/status')
     need(m[1]==(status<<32)|4,'Mailbox not consumed')
     x=m[2]^m[3]^m[4]^m[5]^m[9]^m[10]^m[11]^status
@@ -25,7 +26,13 @@ def decode(data):
     attempts=m[9]>>56; count=(m[9]>>32)&0xffff; flags=(m[9]>>48)&3
     need(q[7]==m[2],'Allocator return mismatch')
     need(not(m[9]&0x00fc000000000000) and attempts<=1 and count<=4096,'Malformed diagnostics')
-    need(0<m[5]<=m[6]<=m[7]<=q[3] and m[7]-m[6]>=20*79800000 and m[8]==100,'Invalid boot/timer facts')
+    # Timer facts: the stalled self-delivery ran the full 20s window with
+    # count==100. v13 (extension ...00000d) also records the clean
+    # auto-return flush: the honest partial run (>=1 tick, window not yet
+    # closed). Earlier markers keep the full-window requirement.
+    stalled=m[7]-m[6]>=20*79800000 and m[8]==100
+    fast=extension==0x4f574e375a00000d and not stalled and 1<=m[8]<=100 and m[7]-m[6]<20*79800000
+    need(0<m[5]<=m[6]<=m[7]<=q[3] and (stalled or fast),'Invalid boot/timer facts')
     need(q[3]-m[7]<=120*(1<<26),'Stale snapshot')
     need(q[47:53]==(0x30700d0,0x949cb8,3,0,0,0) and q[54]==0x10200,'UI/HDD/reason mismatch')
     need(0<=q[55]<=7 and q[61]==65536,'Invalid fd/stat fields')
@@ -48,12 +55,11 @@ def decode(data):
         need((status>4 or m[2]==0) and q[20:47]==(0,)*27,'Declined snapshot contains lease data')
         need(attempts==(0 if status in (2,3) else 1),'Declined attempt count')
     probe7y=probe7z=None
-    extension=int.from_bytes(data[512:520],'big') if len(data)>=1024 else 0
-    supported_extensions=(0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006,0x4f574e375a000007,0x4f574e375a000008,0x4f574e375a000009,0x4f574e375a00000b,0x4f574e375a00000c)
+    supported_extensions=(0x4f574e3759000001,0x4f574e375a000001,0x4f574e375a000002,0x4f574e375a000003,0x4f574e375a000004,0x4f574e375a000005,0x4f574e375a000006,0x4f574e375a000007,0x4f574e375a000008,0x4f574e375a000009,0x4f574e375a00000b,0x4f574e375a00000c,0x4f574e375a00000d)
     need(extension==0 or extension in supported_extensions,f'Unsupported snapshot extension: 0x{extension:016x}')
     need(extension!=0 or not any(data[512:1024]),'Missing snapshot extension magic')
     probe_v11=None
-    if extension in (0x4f574e375a00000b,0x4f574e375a00000c):
+    if extension in (0x4f574e375a00000b,0x4f574e375a00000c,0x4f574e375a00000d):
         # v11 layout (owned.c): x[i] = alloc[0xc00+8i]; three vuart records at
         # 0xc20/0xc80/0xce0, region-0 storage record at 0xd40, prerequisites at
         # 0xd80 (PREQ0001, called, port, cret, pret, dma, mret, closed),
@@ -166,6 +172,7 @@ def decode(data):
         else:probe7z=probe
     legacy_probe=status==1 and probe7y is None and probe7z is None and probe_v11 is None
     return dict(format='OWNSEC1',version=1,status=STATUSES[status],timebase=hex(q[3]),
+        delivery='clean_fast_return' if fast else 'stalled_terminal',
         original_shutdown_result=hex(q[6]),mailbox=[hex(v) for v in m],
         attempts=attempts,admission_B=count,primary_h=m[9]>>30&1,initial_handshake_nonzero_flags=flags,
         allocator_return=hex(q[7]),owned_pointer=hex(m[2]) if status==1 else None,
