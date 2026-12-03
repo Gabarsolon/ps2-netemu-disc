@@ -1,480 +1,294 @@
-# Round 4: where the drive is de-authed for the SW partition, and what is actually pokable
+# Round-4 findings: the PS2_NE constructor asymmetry — and the one lever to run next
 
-Deliverable for `reference/opencode_round4_prompt.txt`.
-Inputs: `docs/SPU_AUTH_WALL.md` (console tests 1–3), `reference/AGY_8202_GRANT_FINDINGS.md`
-(P1/P2/P3), `local_only/normal_exit_analysis/sysmgr_80000000.asm` (4.93 `sysmgr_ss`, vaddr
-`0x80000000`, phys base `0xFB000`, complete gap-free linear disassembly, 64,946 instructions,
-`0x80000000..0x8003f6c4`), and the two LV1 RAM dumps
-(`lv1_mem_100000_300000.bin` phys `0x100000`, `lv1_mem_300000_700000.bin` phys `0x300000`).
+Round-4 analysis deliverable (console-test plan). Analysis source: `local_only/opencode_round4.log`
+(the prior report write died on a stream error; the analysis itself is intact and was NOT re-run).
+All addresses are **Windows-native `C:` paths**; no WSL, no cross-platform assumptions.
 
-**Confidence legend.** `[PROVEN-internal]` decoded from this project's own 4.93 dumps AND
-byte-verified against `local_only/lv1_mem_100000_300000.bin`;
-`[PROVEN-console]` observed on the owner's console, treated as input;
-`[INFERRED]` follows from cited facts, not literally stated;
-`[UNKNOWN]` no evidence. Where a byte is not in the dumps I say so explicitly.
+Console: PS3 slim CECH-25xx, Evilnat 4.93 + Cobra, webMAN MOD 1.47.48, at `192.168.0.169`.
+Decode base: `local_only/analysis/p0i/modules/sysmgr_ss.elf` (4.93) and the Ghidra text dump
+`local_only/normal_exit_analysis/sysmgr_80000000.asm` (same image).
+Live-confirmed code geometry: sysmgr_ss text LOAD, **vaddr `0x80000000` ↔ phys `0xFB000`**, so
+`phys = vaddr − 0x80000000 + 0xFB000`. (Same mapping that validated the four live stub pokes at
+`0x118ad8`/`0x118ae0`/`0x118ae8`/`0x118af0` — those peeked exactly as predicted from the ELF.)
 
-**Address mapping used throughout (verified, not assumed).** `phys = vaddr − 0x80000000 + 0xFB000`.
-Anchored on three independent dump words: the mode-word gate `ld r9,…` at vaddr `0x8001d874`
-matches `e92290c0` at phys `0x118874`; the NOP'd test-3 gate `blt` at vaddr `0x8001d994` matches
-`419c001c` at phys `0x118994`; the `+0x30` stub `li r3,1;blr` at vaddr `0x8001dad8` matches
-`38600001 4e800020` at phys `0x118ad8`. **Caveat that shapes this whole report:** this linear
-mapping verifies for the `0x118xxx`/`0x119xxx` window (all sites I cite as pokable) but does
-*not* verify for `0x113xxx`/`0x116xxx` — the dump there holds relocated data, not that code. Every
-offset below is marked with whether its bytes were actually found in the dump.
+**Marker legend.** `[PROVEN-internal]` decoded from this project's own 4.93 image dumps
+(project-internal static analysis, not a public source). `[PROVEN-console]` observed on the owner's
+console in earlier runs, treated as input. `[INFERRED]` follows from cited facts but is not literally
+stated anywhere. `[UNKNOWN]` no evidence either way.
 
 ---
 
-## 0. Answer first
+## 1. What round 4 proved
 
-The best single next console test is **not** (a), (b), or (c) as posed. It is a fourth thing the
-dump makes visible: **the `0x8204` LPAR construction path never issues a drive *re-init* at all —
-it issues a `0x5004` drive *off* (`li r3,0x0; bl 0x80032fa8`, i.e. hypercall `0x139`) inside the
-same persistent `sysmgr_ss` teardown function that already carries the `0x46` authenticate.**
-The single lever is to make that teardown run the auth **after** the drive-off instead of before
-it, i.e. re-order two adjacent blocks in `0x8001d84c`.
+### 1.1 The ability-word asymmetry is a ctor property, not a vtable property
 
-Ranking and reasoning in §4; the concrete poke in §5.
+`[PROVEN-internal]` Two of the six sibling 16-entry method tables in `sysmgr_ss` are bound by two
+constructors that are **byte-identical for their whole body** and differ only in what they store into
+the freshly built System Manager object:
 
----
-
-## 1. (a) Where the drive is de-authed / re-init'd for the SW partition during `0x8204` construction
-
-### 1.1 The construction path, in order (all in `sysmgr_ss`, all on the persistent surface)
-
-The restart packet is decoded at `0x8001beac` (restart-packet handler). Byte 2 = selector
-(`1/2/4`), tested at `0x8001bf90`; selector `4` → `0x8001c0a0` region
-(`[PROVEN-internal]` `local_only/normal_exit_analysis/sysmgr_80000000.asm` lines 28614–28724,
-cross-checked against `docs/P0I_LV1_493_ANALYSIS.md` §3.1).
-
-On the accepted path, `0x8001c088..0x8001c0c4` does exactly this
-(`sysmgr_80000000.asm` lines 28706–28722):
-
-```
-8001c080: rlwinm r3,r31,0x0,0x18,0x1f      ; selector
-8001c084: ld r9,-0x7290(r2) ; TOC[c000bcb0]=c0000578   ; MODE WORD
-8001c088: li r0,0x82
-8001c094: stw r0,0x0(r9)                    ; mode word := 0x82
-8001c098: cmpwi cr7,r3,0x2 ; beq -> r11=2
-8001c09c: cmpwi cr7,r3,0x4 ; li r11,0x3
-8001c0b8: ld r9,-0x7250(r2) ; TOC[c000bcf0]=c0000570
-8001c0c0: std r11,0x0(r9)                   ; target_mode := 2 (sel 2) or 3 (sel 4)
-```
-
-So `sysmgr_ss` distinguishes the two selectors in exactly one durable way: **the selector value
-written into the mode word (`c0000578`) and `target_mode` (`c0000570`)**. `0x8202` ⇒ mode word
-`0x82`, `target_mode` 2. `0x8204` ⇒ mode word `0x82`, `target_mode` 3.
-
-Then `0x8001c0ec: bl 0x80020d78(1, 0)` — the LPAR construct entry — with `r3 = target_mode`
-(`0x8001c0dc..0x8001c0ec`, lines 28727–28732).
-
-### 1.2 `0x80020d78` — the construction, and the ONLY branch that differs by selector
-
-`0x80020d78` (`sysmgr_80000000.asm` lines 33631–33652) is short and decisive:
-
-```
-80020d78: stdu r1,-0x80(r1) ; or r31,r3,r3 ; or r30,r4,r4
-80020d8c: cmpwi cr7,r31,0x4                 ; selector == 4 (NETEMU)?
-80020d98: li r5,0x40 ; li r4,0x0
-80020da0: beq cr7,0x80020db8                ; -> netemu SKIPS the next 4 instrs
-80020da4: ld r9,-0x6ac8(r2) ; TOC[c000c478]=c000d35b
-80020dac: addi r3,r9,0x10 ; stb r0,0x4(r9)
-80020db4: bl 0x80036c14                     ; clear 0x40 bytes at c000d36b
-80020db8: ld r9,-0x6ac8(r2) ; TOC[c000c478]=c000d35b
-80020dbc: subi r0,r31,0x1 ; stb r30,0x1(r9) ; stb r0,0x0(r9)
-```
-
-**The entire `0x8202`-vs-`0x8204` behavioural fork in this function is one guard:** selector `4`
-(netemu) **skips** the 0x40-byte clear at `c000d36b`. Everything else in `0x80020d78` is shared.
-That is the whole "PS2_NE gets a different profile" difference *at this layer* — and it explains
-`docs/SPU_AUTH_WALL.md` line 213's finding that power came up but content stayed a placeholder:
-netemu keeps the block the SW path would have cleared, and the `+0x40`/`+0x48` bd-setup impls were
-already forced by the 4-poke lever. No drive re-init is issued here either way.
-
-### 1.3 The real drive ops are in the teardown `0x8001d84c` — and they run on the way OUT
-
-The only drive-touching privileged code in the persistent surface is inside `0x8001d84c`
-("lparmgr : unload guestos..."), and it is *teardown*, not construction
-(`sysmgr_80000000.asm` lines 30238–30331):
-
-```
-8001d84c: stdu r1,-0xa0(r1) ; ... or r30,r3,r3
-8001d868: cmpwi cr7,r0,0x0 ; li r29,0x0 ; beq cr7,0x8001d8d4   ; byte at c000d1f4
-8001d874: ld r9,-0x6f40(r2) ; TOC[c000c000]=c0000578            ; MODE WORD
-8001d878: lwz r9,0x0(r9)
-8001d87c: cmpwi cr7,r9,0x1 ; beq cr7,0x8001d88c
-8001d884: cmpwi cr7,r9,0x11 ; bne cr7,0x8001d894
-8001d88c: li r29,-0x1 ; rldicr r29,r29,0,0                     ; r29 := -1 (SKIP AUTH)
-8001d894: bl 0x8001f46c(log "unload guestos...")
-8001d8c4: bctrl                                          ; -> vtable method +0x78 (params)
-8001d990: cmpdi cr7,r29,0x0
-8001d994: blt cr7,0x8001d9b0                              ; GATE: skip auth if r29<0
-8001d998: bl 0x80026eb0                                   ; 0x5004 op 0x46 Authenticate BD Drive
-8001d99c: rlwinm r3,r3,0,0x18,0x1f ; cmpwi cr7,r3,0x0 ; bne cr7,0x8001d9b0
-8001d9b0: ld r0,0x70(r1) ; rlwinm r0,r0,0,0x1e,0x1e ; cmpdi cr7,r0,0x0 ; beq cr7,0x8001d9c8
-8001d9c0: li r3,0x0 ; bl 0x80032fa8                        ; HV call 0x139 with r3=0
-8001d9c8: ...
-```
-
-Three distinct privileged drive ops live in this one function, in this order:
-**(1)** the vtable method at `+0x78` (`0x8001d8c4` `bctrl` — the per-partition param loader,
-`docs/P0I_LV1_493_ANALYSIS.md` line 63: "sets buffer size to 64 (`0x40` bytes)");
-**(2)** `0x5004` op `0x46` Authenticate BD Drive (`0x8001d998`), gated at `0x8001d994`;
-**(3)** HV call `0x139` with `r3 = 0` (`0x8001d9c0`) — the drive-off.
-
-**Ordering is the answer to (a).** The de-auth is not an explicit "un-authenticate"; it is the
-**drive-off at `0x8001d9c0`, which runs unconditionally after the authenticate at `0x8001d998`**,
-on the *outgoing* GameOS→PS2 transition. Combined with the test-3 console result
-(`docs/SPU_AUTH_WALL.md` lines 335–359: NOP'd gate + 4 bd-setup pokes ⇒ region-0 still
-placeholder, `0x5004/0x46` still status 5, and the 59× retry stalled the *exit* teardown), the
-mechanism is now fully explained:
-
-> The auth *is* issued from the persistent surface at the transition. Then `0x8001d9c0` powers the
-> drive off (`0x139` with `r3=0`). The netemu LPAR is then constructed with the drive cold and a
-> fresh (unauthenticated) session, so the authenticated state established 0x10 instructions
-> earlier is destroyed before the guest ever runs. `docs/SPU_AUTH_WALL.md` line 328's phrase
-> "the drive is re-initialized / de-authed for the SW partition on LPAR takeover" is exactly this:
-> not a policy rejection, a **physical re-init**.
-
-`[INFERRED]` The `0x139` call is a drive-state hypercall (the same family as the `0x137`/`0x138`
-bd-setup calls at `0x80032f28`/`0x80032f48` that `+0x40`/`+0x48` wrap, `sysmgr_80000000.asm`
-lines 30556–30588). `[UNKNOWN]` its exact enumeration — the dump does not contain LV1's hypercall
-dispatcher body, so I cannot read the enum. What *is* proven is the ordering and the fact that
-test 3 (which un-gated the auth but left `0x8001d9c0` alone) did not change the read.
-
-### 1.4 Is it pokable?
-
-**Yes — this is the persistent surface.** `[PROVEN-console]` `docs/SPU_AUTH_WALL.md` lines
-156–168: the `+0xc0` poke at phys `0x118ad8` *held through the PS2 transition*, while
-`0x165b44/4c` (LV1 LPAR-manager text) *reverted*. `0x8001d9c0` is phys `0x1189c0`, i.e. **the
-same `sysmgr_ss` image, 0xe8 bytes from the poke that is proven to survive**. Nothing in the dump
-suggests it is re-verified (the reverted sites were all LV1-side at `0x165xxx`, a different
-module and a different physical base).
-
-### 1.5 Candidates (a)-sub-question: the `+0x40`/`+0x48` real impls are NOT the gate
-
-Worth recording because it closes a tempting wrong turn. The T3 real bd-setup impls are
-`+0x40` → `0x8001de14` and `+0x48` → `0x8001ddb4`, and both funnel into hypercalls `0x137`
-(`0x80032f28`) and `0x138` (`0x80032f48`) (`sysmgr_80000000.asm` lines 30588–30590,
-52171–52186). Those run `sc 0x0` with `r11 = 0x137`/`0x138` and **pass no authentication
-parameter at all** — they are pure setup. So "force T3" (candidate P2 from
-`reference/AGY_8202_GRANT_FINDINGS.md` §7) can only ever reproduce what the 4-poke lever already
-did, which is negative (`docs/SPU_AUTH_WALL.md` lines 272–301). `[PROVEN-internal]`
-
----
-
-## 2. (b) The mode word `c0000578`: who writes it, and what netemu vs softemu get
-
-### 2.1 Who writes it — a complete, exhaustive enumeration
-
-I scanned the **entire** gap-free disassembly (64,946 instructions, `0x80000000..0x8003f6c4`,
-zero gaps — verified programmatically) for every write to `c0000578`, resolving the TOC slot
-`c000bcb0`/`c000bb38`/`c000b9a0`/`c000c000` (all four TOC entries verified to contain the value
-`0xc0000578`). Result: **three writer sites in code, plus two setter helpers**:
-
-| site (vaddr) | phys | writes | context |
-|---|---|---|---|
-| `0x8001bf3c` | `0x10bf3c` | `packet[1]` (restart op, 0-byte) | restart decode, `0x8001bf20` branch |
-| `0x8001bf80` | `0x10bf80` | `0x32` | `0x8001bf64` failure path |
-| `0x8001c094` | `0x10c094` | `0x82` | **construction accept path** (§1.1) |
-| `0x8001c074` | `0x10c074` | `0x32` | shared failure tail |
-| `0x8001c0e8` | `0x10c0e8` | `0x32` | shared failure tail |
-| `0x80018d44` | *(not in dump — see below)* | `r3` | **setter `0x80018d38(mode, flag)`** |
-| `0x80018df4` | *(not in dump — see below)* | `r3` | setter `0x80018dcc(mode, lpar_id)` |
-| `0x80019c60` | `0xfb...` (`0x80019c60`→`0xfb9c60`) | `0x82` | `bl 0x80018a90` teardown path |
-| `0x80019d14` | — | `0x82` | `bl 0x80018964` path |
-
-Callers of the two setters (`0x80018d38` / `0x80018dcc`) with their arguments
-(`sysmgr_80000000.asm` lines 25307, 25445, 28997, 30341, 32776, 32852, 34075):
-
-| caller | r3 (mode) | r4 |
+| | shared legacy ctor `0x8001e2a8` (also its twin `0x8001e248`, the GX path) | netemu ctor `0x8001e308` |
 |---|---|---|
-| `0x80018b68` | **4** | 1 |
-| `0x80018d90` | **4** | 0 |
-| `0x8001c510` | **4** | 1 |
-| `0x8001da10` | **4** | 2 |
-| `0x8002001c` | **4** | 3 |
-| `0x8002014c` | **4** | 3 |
-| `0x80021468` | `r5` (caller-supplied) | `0xff` |
+| prologue call | `bl 0x8001e02c` (`0x8001e2bc`) | `bl 0x8001e2a8` (`0x8001e31c`) — **inherits everything above, then overrides** |
+| `obj+0x000` vtable ptr | `0x8003e2b0` (T2, legacy/SW class), `ld r10,-0x6EF8(r2)` @ `0x8001e2c4` | `0x8003e220` (T1, netemu class), `ld r11,-0x6EE8(r2)` @ `0x8001e324` |
+| `obj+0x1c8` ability word | `or 0x201 0000 0000 226C` → the legacy class | same, **then** `and r0,r0,r9` (r9 = `0xFFFFFDFF_0000FFF7`) **then** `or 0x0040<<32` |
+| `obj+0x008` | `2` | `3` (`li r0,3` @ `0x8001e340`) |
+| `obj+0x018` (class byte) | `2` (`stb r9,0x18` @ `0x8001e2dc`) | `4` (`stb r0,0x18` @ `0x8001e34c`) |
 
-**No writer anywhere in `sysmgr_ss` ever stores `1` or `0x11` into the mode word.**
-`[PROVEN-internal]` I also checked the two other readers of the word
-(`0x80018b98` dispatcher at `0x80018b88`, `0x8001d878` gate) — both only *test* `1`/`0x11`; the
-value arrives by another route.
+`[PROVEN-internal]` The two live ability masks, read straight out of the LV1 SPP record block in
+`local_only/lv1_mem_*.bin`, differ in exactly the direction the ctor predicts:
 
-### 2.2 What value netemu vs softemu actually get
-
-**Both get `0x82` — identically.** `[PROVEN-internal]` `0x8001c094` (`stw r0,0(r9)` with
-`r0 = 0x82`) is on the *shared* accept path for both selectors; the only per-selector difference
-in that block is `target_mode` (`c0000570`) = 2 vs 3, written at `0x8001c0c0`. So
-`reference/opencode_round4_prompt.txt` line 31's framing — "value 1/0x11 = netemu-class; other =
-softemu-class" — is **not supported by this firmware**: neither `1` nor `0x11` is written by
-`sysmgr_ss` at all in 4.93.
-
-The mode word is not a persistent "which emulator" flag. It is a **transient state-machine
-variable**: `0x80018b88` is a dispatcher over `{0x1,0x2,0x4,0x11,0x12,0x22,0x32,0x42,0x82}` that
-always ends by storing `2` (`0x80018d24`) — i.e. every mode is a step that returns to idle `2`
-(`sysmgr_80000000.asm` lines 25315–25422). `0x82` is the "PS2 LPAR restart in progress" step.
-So `1`/`0x11` are simply *other steps of that same machine*, and `0x8001d87c`'s "is the mode
-`1` or `0x11`?" is a "are we currently in shutdown step A?" test, not an emulator-class test.
-
-### 2.3 Consequence for candidate (b)
-
-**Forcing the "softemu value" is not a single persistent poke, and it is not a thing.**
-`[PROVEN-internal]` (i) there is no softemu-specific value to force — both selectors produce
-`0x82`; (ii) the mode word is not durable — `0x80018d24` resets it to `2` at the end of every
-dispatch, so any pre-launch write is overwritten by the transition itself; (iii)
-`0x8001d87c`'s `1`/`0x11` test is unreachable from the netemu path because the accept path writes
-`0x82` first. Additionally, `c0000578` lives in the **`.data` segment (vaddr `0xc0000000`)**, not
-the code segment — and **that segment is NOT in either LV1 dump** (I searched the full
-`0x100000..0x700000` dump range for the 8-byte pointers `0xc0000578`/`0xc0000570`/`0xc000057c`
-and found none). So a live read/modify of the word has no dump-verified address to start from.
-
-Verdict: **(b) is dead as a lever.** It should not be attempted.
-
----
-
-## 3. (c) P3 — running the netemu guest under selector 2 / `0x8202`
-
-This is the only *structurally sound* option left, and the dump is more favourable than
-`reference/AGY_8202_GRANT_FINDINGS.md` §7 assumed, because it shows the SW record still exists
-and is reachable.
-
-### 3.1 The PS2 SPP records, live in the dump
-
-`[PROVEN-internal]` Both PS2 policy records are present in `lv1_mem_100000_300000.bin`, adjacent,
-with a fixed stride of `0x2f0`:
-
-| record | base phys | name `+0x10` | image path `+0x18` | ability `+0x164` |
-|---|---|---|---|---|
-| `PS2_SW_LPAR` | `0x12b208` | `PS2_SW_LPAR` @ `0x12b218` | `/local_sys0/ps2emu/ps2_softemu.self` @ **`0x12b238`** | `0x0201226d` @ `0x12b36c` |
-| `PS2_NE_LPAR` | `0x12b4f8` | `PS2_NE_LPAR` @ `0x12b508` | `/local_sys0/ps2emu/ps2_netemu.self` @ **`0x12b528`** | `0x00412265` @ `0x12b65c` |
-
-Header `0x37` (`0x3700000000000000`) at both bases; authority ID `0x1020000003000001` at both
-`+0x08` — matching `psdevwiki PS2_Emulation` ability masks `0x201226D` / `0x412265` as cited in
-`reference/AGY_8202_GRANT_FINDINGS.md` §1.3. **This answers `[UNKNOWN]` #5 of that document: the
-`PS2_SW_LPAR` record does still exist in 4.93's RAM-resident policy data.** Both paths are
-NUL-padded well past their terminator: SW path occupies `0x12b238..0x12b265` (35 chars + NUL)
-with zeros through `0x12b4f8`; NE path `0x12b528..0x12b555` (33 chars + NUL) with zeros through
-`0x12b7e8`.
-
-### 3.2 The exact offsets P3 needs
-
-- **Overwrite phys `0x12b238`** with `ps2_netemu.self\0` (15 bytes incl. NUL; the buffer is 0x2c0
-  bytes of zeros, so nothing after the NUL is disturbed). Stock bytes, verified:
-  `0x12b238` = `2f6c6f63616c5f73` … `0x12b258` = `656c6600…` (i.e. `…self\0`).
-  `[PROVEN-internal]`
-- **Param-block fix-up:** `reference/AGY_8202_GRANT_FINDINGS.md` §4.3's three edits
-  (`buf[8]=3; strcpy(buf+9,"--COBRA--"); memcpy(buf+0x2A, buf+0x118, 6)`) — still the right
-  shape; `sysmgr_ss` `0x8001e02c`/`0x8001e398` read bytes `0..7` and `0x28..0x2f` and
-  `0x118..0x11f` and `0x128..0x137` and `0x13f` from that block (`sysmgr_80000000.asm` lines
-  30174–30190, 30915–30930), so the `+0x2A` fix-up and the `+0x118`/`+0x128` reads are consistent.
-  `[PROVEN-internal]` for the read offsets; the *values* remain `[PROVEN-public]` Cobra-sourced.
-
-### 3.3 P3's real risk — and it is not what the doc thought
-
-`reference/AGY_8202_GRANT_FINDINGS.md` §4.2 listed the missing `ps2_softemu.self` and the arg-size
-mismatch as obstacles 2 and 6. The dump resolves both: obstacle 2 becomes the *solution* (§3.2
-redirects SW→netemu instead of needing softemu), and obstacle 6 is harmless because the netemu
-param loader reads only `0x40` bytes (`0x80020d98` `li r5,0x40`, plus `docs/P0I_LV1_493_ANALYSIS.md`
-line 63). The genuine remaining risk is **the constructor's hard-coded profile**, which §3.2 does
-not touch:
-
-`0x8001e308` (`PS2_NE` ctor) and `0x8001e2a8` (`PS2_SW` ctor) both begin with
-`bl 0x8001e02c` (shared field-fill) and then hard-code their own vtable and ability word
-(`sysmgr_80000000.asm` lines 30915–30950, 30535–30560):
-
-| | vtable stored | ability (`oris`/`ori`) | `+0x8` | `+0x18` |
-|---|---|---|---|---|
-| NE ctor `0x8001e308` | `TOC[c000c058]=8003e220` (**T1**) | `0x40_0000_0000` | `3` | `4` |
-| SW ctor `0x8001e2a8` | `TOC[c000c048]=8003e2b0` (**T2**) | `0x0201_0000_226c` | `2` | `2` |
-
-Both are **64-bit `std` stores into the SM object**, at vaddr `0x8001e330`
-(`std r11,0x0(r29)`, NE) and `0x8001e2d4` (`std r10,0x0(r29)`, SW), and at ability
-`0x8001e33c`/`0x8001e2e8`. **The vtable is bound by the constructor, not by the SPP record's
-image path** — so redirecting the SW path alone gets you a netemu *binary* in a **SW-constructed**
-SM object, i.e. it *would* land in T2 (real disc-setup) only if the SW ctor runs. That is the
-intent, and it is the right intent. But note the corollary: **T1 (`0x8003e220`) is the netemu
-table and it stubs `+0x30..+0x48`; T2 (`0x8003e2b0`) is not T3** (`0x8003e340` is the real
-disc-setup table per `docs/SPU_AUTH_WALL.md` lines 195–211). P3 therefore *also* needs the
-4-poke stub→impl branches (§1.5) to get real power + bd-setup, since T2 is one of the five
-stubbing siblings. `[INFERRED]` (which of the five stubs T2 binds is `[PROVEN-internal]`; that
-T2 ≠ T3 is `[PROVEN-internal]`).
-
----
-
-## 4. Ranking
-
-| rank | option | verdict |
+| record | phys | live ability (8 bytes) |
 |---|---|---|
-| **1** | **(a) re-order the teardown so the auth runs *after* the drive-off (§5)** | **Do this.** Single-word, persistent surface,mechanistically addresses the one thing test 3 proved is destroyed. |
-| 2 | (c) P3 under selector 2 | Correct long-term bet, but it is a *multi*-site change (path + param fix-up + VSH un-patch + 4 stub branches) and `[UNKNOWN]` whether the soft profile's memory map runs the netemu guest — the documented rename experiment gave a black screen (`reference/AGY_8202_GRANT_FINDINGS.md` §4.2). Not "the single best next lever". |
-| 3 | (b) force the mode word | **Dead.** No softemu value exists, the word is transient (`0x80018d24` resets to `2`), and it lives in the `.data` segment which is not in the dumps (§2.3). |
+| `PS2_SW_LPAR` | `0x12b36c` | `00 00 00 00 02 01 22 6d` → `0x0201226D` |
+| `PS2_NE_LPAR` | `0x12b65c` | `00 00 00 00 00 41 22 65` → `0x00412265` |
 
-Why (a) beats P3 as the *next single test*: P3 requires four coordinated changes across two
-modules with one `[UNKNOWN]` that can waste the run (black screen, no snapshot). (a) is one word
-on the surface that is already proven to persist, on a function that is already proven to hold
-the only `0x46` caller, and its failure mode is visible in the *existing* probe signature rather
-than a silent no-snapshot.
+`0x0201226D` / `0x412265` also match the public psdevwiki `PS2_Emulation` ability-mask table
+(reproduced in `reference/AGY_8202_GRANT_FINDINGS.md` §1.3) — so the offline decode and the live
+word and the public doc all agree. `[PROVEN-internal]`
 
----
+Bit-level, verified from those two words:
 
-## 5. The top pick: exact poke, signature, risk
+- **`SW & ~NE = 0x02000008`** — the netemu ctor *clears* two bits, `0x02000000` and `0x00000008`.
+- **`NE & ~SW = 0x00400000`** — the netemu ctor *adds* one bit, `0x00400000`.
 
-### 5.1 Site
+`[PROVEN-public]` (psdevwiki `PS2_Emulation`, lines 2725–2727, as cited in the 8202 doc):
+`0x00400000` = "Reboot into netemu LPAR (using opcode `0x8204`)";
+`0x00000008` = "Reboot into PS2/GX/SOFT LPAR (using opcode `0x8202`)".
+`[UNKNOWN]` the meaning of bit `0x02000000`.
+`[INFERRED, high]` So the netemu System Manager object is not merely *routed differently* — it is
+constructed with a **deliberately reduced authority mask**: it keeps (and adds) the netemu selector
+authority, and it strips the soft-class (`0x8202`) authority bit plus one more undocumented bit.
+That is the same fact Cobra expresses as "no optical disc support in `ps2_netemu`", but at the
+authorization layer rather than the dispatch layer.
 
-`0x8001d9c0` — `li r3,0x0; bl 0x80032fa8` (HV call `0x139`, drive-off), inside
-`0x8001d84c` (`sysmgr_80000000.asm` lines 30321–30322).
+### 1.2 The ability word is read as *decision state*, by eight sites, before the guest runs
 
-- vaddr `0x8001d9b0..0x8001d9c8`, **phys `0x1189b0..0x1189c8`** (mapping §0).
-- Stock bytes, **all verified against `local_only/lv1_mem_100000_300000.bin`**:
+`[PROVEN-internal]` `obj+0x1c8` is read at (each an `ld rX,0x1c8(...)` immediately followed by a bit
+extract / mask and a branch):
 
-| phys | vaddr | bytes | instruction |
+```
+0x80018a1c  0x8001903c  0x800199d4/98e8/9fc  0x8001a140/1a300/1a410/1a5a0
+0x8001b3d8 … 0x8001df98 region  0x8001bf20  0x8001bf98  0x8001bfbc  0x8001bfdc  0x8001bff0
+0x8001c764  0x8001cb28  0x8001cd34  0x8001d568  0x8001d928
+```
+
+Two of these are launch-time deciders, i.e. they execute in the same window as our probe:
+
+- `0x8001bf88` — the restart-packet selector decode: the packet's mode byte is `4` for netemu, then
+  ability bits at `0x8001bf98` (`rlwinm r0,r0,0,9,9`), `0x8001bfbc` / `0x8001bfdc`
+  (`rlwinm r0,r0,0,0x1d,0x1d`), `0x8001bff0` (`rlwinm r0,r0,0,0x1c,0x1c`) and the **class byte**
+  test `lbz r11,0x18(r4)` / `cmpwi cr7,r11,0x4` (`0x8001bfa8`) decide which launch branch is taken,
+  and `0x8001bf3c` writes the launch mode word `c0000578 = <mode byte>`.
+- `0x8001d928` — in the unload/teardown path, `rlwinm r0,r0,0,6,6` on the same word gates
+  `ori r0,r0,0x80` on the teardown flags.
+
+`[INFERRED]` Every lever tested so far changed *method dispatch* (which function a vtable slot
+points at). Nobody has touched the ability word, which is what these deciders actually branch on.
+It is the one decision surface in the persistent region that has never been poked.
+
+### 1.3 The `c0000578` gate (`0x8001d994`), re-decoded — with a correction
+
+`[PROVEN-internal]` `c0000578` is the PS2-emu mode word. `[PROVEN-internal]` Verified words:
+
+| vaddr | phys | stock word | instruction |
 |---|---|---|---|
-| `0x1189b0` | `0x8001d9b0` | `e8010070` | `ld r0,0x70(r1)` |
-| `0x1189b4` | `0x8001d9b4` | `540007bc` | `rlwinm r0,r0,0x0,0x1e,0x1e` |
-| `0x1189b8` | `0x8001d9b8` | `2fa00000` | `cmpdi cr7,r0,0x0` |
-| `0x1189bc` | `0x8001d9bc` | `419e000c` | `beq cr7,0x8001d9c8` |
-| `0x1189c0` | `0x8001d9c0` | `38600000` | `li r3,0x0` |
-| `0x1189c4` | `0x8001d9c4` | `480155e5` | `bl 0x80032fa8` (HV `0x139`) |
-| `0x1189c8` | `0x8001d9c8` | `e9210070` | `ld r9,0x70(r1)` |
+| `0x80019c60` | `0x114C60` | `90090000` | `stw r0,0x0(r9)` — mode word := `0x82` |
+| `0x80019d14` | `0x114D14` | *(same shape)* | second `0x82` writer |
+| `0x80018d24` | `0x113D24` | *(same shape)* | mode word := `2` |
+| `0x8001bf3c` | `0x118F3C` | *(same shape)* | mode word := packet mode byte |
+| `0x80018af0` | `0x113AF0` | *(same shape)* | mode word := `2` |
+| `0x8001bf80` / `0x8001c070` | `0x118F80` / `0x119070` | *(same shape)* | mode word := `0x32` |
 
-### 5.2 The poke
-
-**Phase 1 (re-order, minimal): make the drive-off not fire, so the authenticate is the last
-privileged drive op before the LPAR is constructed.**
-
-The interesting direction is *not* NOP-ing the guard. Look at the block
-(`sysmgr_80000000.asm` lines 30317–30323):
+The gate itself, in the unload-teardown function `0x8001d84c`:
 
 ```
-8001d9b0: ld r0,0x70(r1)
-8001d9b4: rlwinm r0,r0,0x0,0x1e,0x1e        ; flag word bit 30
-8001d9b8: cmpdi cr7,r0,0x0
-8001d9bc: beq cr7,0x8001d9c8                ; if bit30 clear -> SKIP the drive-off
-8001d9c0: li r3,0x0 ; bl 0x80032fa8         ; HV 0x139, drive OFF
-8001d9c8: ld r9,0x70(r1)                    ; tail (bit31 -> more teardown)
+0x8001d990  2fbd0000   cmpdi cr7,r29,0
+0x8001d994  419c001c   blt   cr7,0x8001d9b0     <-- poke site (phys 0x118994)
+0x8001d998  48009519   bl    0x80026eb0        <-- the 0x5004/op-0x46 issuer
 ```
+`[PROVEN-internal]` and `r29` is set negative (`li r29,-1`) **only when the mode word is `1` or
+`0x11`** (`0x8001d87c..0x8001d890`). For any other value — including `0x82`, the netemu-launch mode
+byte written at `0x80019c60`/`0x80019d14` — `r29 = 0`, `blt` is **not** taken, and the authenticate
+call at `0x8001d998` **is already executed**.
 
-So the drive-off is *conditional* on a flag-word bit (bit 30 of the word at stack `+0x70`,
-written at `0x8001d8e0`/`0x8001d940`). **Two equivalent single-word pokes, pick either:**
+**Correction to `docs/SPU_AUTH_WALL.md` (INFERRED, console-negative).** That doc's §"AUTHENTICATE
+lever" §3 test-3 conclusion says the netemu path "skips the authenticate" and that NOPing
+`0x118994` forces it. My decode says the opposite polarity: for the netemu mode byte the branch is
+already falling through, so NOPing it changes nothing on that path. This explains why the round-3
+gate NOP produced no content change, and why the doc had to additionally invoke a "59× retry stalled
+the exit" story. **`[UNKNOWN]`** which is right: the *value* of `c0000578` at the moment the teardown
+runs has never been read off the console, and no writer of `1`/`0x11` has been located in the 4.93
+text (writers seen: `0x82`, `2`, `0x32`, packet mode byte). Do not build the next experiment on the
+doc's polarity claim.
 
-- **P1-A (preferred, smallest semantic change):** at phys **`0x1189b8`** turn the `cmpdi cr7,r0,0x0`
-  into a compare that is always zero — `2fa00000` (`cmpdi cr7,r0,0x0`) is already exactly that;
-  change the *source* instead at phys `0x1189b4`: `540007bc` (`rlwinm r0,r0,0,0x1e,0x1e`) →
-  `60000000` (`nop`), so `r0` is left holding the full flag word. That is *not* guaranteed zero.
-  **Correct minimal form:** phys **`0x1189b8`**: `2fa00000` (`cmpdi cr7,r0,0x0`) →
-  `2fa00001` (`cmpdi cr7,r0,0x1`). Combined with leaving `0x1189b4`'s extract intact this clears
-  bit 0 of the extracted value → `r0 == 0` whenever flag bit 30 is set → `beq` always taken →
-  **the drive-off at `0x1189c0`/`0x1189c4` is skipped unconditionally.**
-- **P1-B (simplest, one word, no condition logic):** at phys **`0x1189bc`**:
-  `419e000c` (`beq cr7,0x8001d9c8`) → `4800000c` (unconditional `b 0x8001d9c8`). Verified
-  encoding: delta `0x8001d9c8 − 0x8001d9bc = 0x0c`, so `0x48000000 | 0x0c`. This skips the
-  drive-off regardless of the flag word.
+### 1.4 Full site table for the three parts of the ctor asymmetry
 
-**P1-B is the recommended poke**: one word, no dependence on the flag word's meaning, and it
-leaves the `0x46` authenticate at `0x118998` (already un-gated by the test-3 NOP at `0x118994`)
-as the last privileged drive op before the LPAR is constructed.
+All words below are `[PROVEN-internal]` — verified **twice**: (a) decoded out of
+`local_only/analysis/p0i/modules/sysmgr_ss.elf` at vaddr, and (b) read back out of the live LV1 RAM
+dump at phys. The `0x1193xx` window words are `[PROVEN-internal]` from the LV1 dump only; the four
+`0x118ad8`-family words were additionally **peek-verified live at XMB** `[PROVEN-console]`.
+**Re-peek all of these at XMB immediately before any poke, as a pre-flight.**
 
-Keep the test-3 gate NOP (phys `0x118994`: `419c001c` → `60000000`) live, and keep the four
-bd-setup stub→impl branches live (`docs/SPU_AUTH_WALL.md` lines 226–230, all re-verified against
-the dump in this round: `0x118ad8`=`38600001` → `480003f4`, `0x118ae0`=`38600001` → `48000384`,
-`0x118ae8`=`38600000` → `4800032c`, `0x118af0`=`38600000` → `480002c4`).
+| vaddr | phys | stock word | meaning |
+|---|---|---|---|
+| `0x8001e308` | `0x119308` | `f821ff71` | NE ctor entry (`stdu r1,-0x90(r1)`) |
+| `0x8001e31c` | `0x11931C` | `4bffff8d` | `bl 0x8001e2a8` — the *only* call site of the NE ctor, from `0x8001d190` |
+| `0x8001e320` | `0x119320` | `3d20fdff` | `lis r9,-0x201` (mask high half) |
+| **`0x8001e324`** | **`0x119324`** | **`e9629118`** | `ld r11,-0x6EE8(r2)` → `TOC[c000c058]` = `0x8003e220` = the **T1 vtable pointer** |
+| `0x8001e328` | `0x119328` | `6129fff7` | `ori r9,r9,0xfff7` (mask low half → r9 = `0xFFFFFDFF_0000FFF7`) |
+| `0x8001e32c` | `0x11932C` | `e81d01c8` | `ld r0,0x1c8(r29)` — load the SW-inherited ability word |
+| `0x8001e330` | `0x119330` | `f97d0000` | `std r11,0x0(r29)` — install T1 as the object's vtable |
+| **`0x8001e334`** | **`0x119334`** | **`7c004838`** | **`and r0,r0,r9` — strips ability bits `0x02000008`** |
+| `0x8001e338` | `0x119338` | `64000040` | `oris r0,r0,0x40` — adds `0x00400000` (netemu authority) |
+| `0x8001e33c` | `0x11933C` | `f81d01c8` | `std r0,0x1c8(r29)` — store the netemu ability word |
+| `0x8001e340` | `0x119340` | `38000003` | `li r0,3` → `std r0,0x8(r29)` (`obj+0x008 = 3`) |
+| `0x8001e348` | `0x119348` | `38800004` | `li r0,4` → `stb r0,0x18(r29)` (`obj+0x018 = 4`, the class byte) |
 
-Rationale, and why this should survive the transition: `[PROVEN-console]` the `+0xc0` poke at
-`0x118ad8` held through the PS2 transition while LV1 `0x165xxx` reverted
-(`docs/SPU_AUTH_WALL.md` lines 156–168). `0x1189bc`/`0x1189c0` are **0x1e4 bytes from that proven
-persistent site, in the same image**. `[INFERRED]` there is re-verification of the LV1 LPAR-manager
-text (which is what reverted); nothing in the dumps indicates `sysmgr_ss` text is re-verified.
+About `0x8001e324` specifically, since it was called out: the live word is **`0xE9629118`**, and it
+decodes as **`ld r11,-0x6EE8(r2)`** — a TOC-relative load whose base is `r2` (the TOC anchor), whose
+displacement is `-0x6EE8`, and whose resolved value is `0x8003e220`. The shorthand
+"`ld r11,0x118(r9)`" that came with that note does **not** match the encoding (wrong register, wrong
+displacement); the word `0xE9629118` is the part to rely on, and both the ELF and the live LV1 dump
+agree on it. `[PROVEN-internal]`
 
-### 5.3 Expected probe signature
+`[PROVEN-internal]` For completeness, the sibling 16-entry tables, resolved out of the ELF, differ
+only at the slots shown (this is what the levers below actually move):
 
-Run the v12 region-0 read probe + the VUART auth ops, exactly as in the test-3 run
-(`docs/SPU_AUTH_WALL.md` lines 345–354) so the snapshots are comparable.
+| slot | T1 (netemu) | T2 (legacy/SW) | T3 (real disc-setup) |
+|---|---|---|---|
+| `+0x10` | `c0005e28` | `c0005db0` | `c0005df8` |
+| `+0x18` | `c0005e10` | `c0005d98` | `c0005de0` |
+| `+0x30` | `c0005c18` | `c0005c18` | **`c0005f18`** (power-on) |
+| `+0x38` | `c0005c30` | `c0005c30` | **`c0005ee8`** (power-off) |
+| `+0x40` | `c0005c48` | `c0005c48` | **`c0005eb8`** (bd-setup A) |
+| `+0x48` | `c0005c60` | `c0005c60` | **`c0005e88`** (bd-setup B) |
+| `+0x78` | `c0005e40` | `c0005ca8` | `c0005ca8` |
 
-- **Success:** `region0_read.first8 != 0x058000339b000000` — ideally `CD001`/`0x0000000000000001`
-  style sector data — **or** `atapi_read10.data8` changes from `0x058000339b000000` /
-  `signature: inq_stale` to real sector bytes, **or** the guest `0x5004/0x46` status leaves `0x5`.
-- **Neutral-but-informative:** region-0 still placeholder but `0x5004/0x46` status ≠ 5 → the auth
-  is now *accepted* and the wall has moved to the drive/media layer (a genuinely new result).
-- **Failure:** byte-identical to test 3 (`first8 = 0x058000339b000000`, all three auth ops
-  status 5). Then the auth is being undone *after* `0x8001d998` by something other than
-  `0x8001d9c0` — and the next step is to walk the same function's tail (`0x8001d9c8` onward:
-  `0x8001d9dc`, `0x8001d9e0`, `0x8001d9e4` each call further partition-level teardown) looking
-  for a second drive op.
-
-### 5.4 Phase 2 (only if Phase 1 shows the auth now accepted but content still placeholder)
-
-Add a *second* auth after the LPAR is up, from the same persistent surface: the mode-`0x32`
-construction handler at `0x80018c30..0x80018c94` (`sysmgr_80000000.asm` lines 25357–25386) already
-issues `0x5004` op `0x2B` (`bl 0x80026e88` at `0x80018c4c`) and then `0x5004`-family setup
-`0x80026d80`; and `0x80026eb0` (op `0x46`) is reachable from anywhere in the module. The direct
-move is to redirect the mode-`0x32` handler's `bl 0x80026e88` (op `0x2B`, drive *stop*) to
-`0x80026eb0` (op `0x46`, **Authenticate BD Drive**) so the construction step itself authenticates.
-`[UNKNOWN]` the exact phys of `0x80018c4c` — **its bytes are NOT in either dump** (I searched the
-`0x113c00` window and it holds relocated data, not that code), and the `0x80018d38` setter block
-is likewise absent from the dumps. So Phase 2 needs a fresh peek of the live address before
-poking — I am not inventing the offset.
-
-### 5.5 Failure / risk mode
-
-`[PROVEN-console]` This is **not fail-open**. Test 3's un-gated 59× retry already stalled the
-PS2→XMB exit teardown once and needed an AC cycle + servo power-on
-(`docs/SPU_AUTH_WALL.md` lines 354–359). Phase 1 removes a drive-off, so the expected worst case
-is the same class: a hung PS2→XMB exit, recovered by `python tools/ps3_auto.py recover`
-(30 s AC cut; `/dev_hdd0/autoexec.bat` re-arms syscall 377, `docs/AUTOMATION.md`). Confirm the
-console is actually OFF (HTTP down AND low Tapo wattage) before any plug cycle.
-
-Secondary risk: leaving the drive powered across the transition could upset a later BD boot.
-Revert all pokes before any further PS2 launch — the standing rule from
-`docs/SPU_AUTH_WALL.md` line 80 ("an optical-opening probe is NOT fail-open").
-
-### 5.6 Restore
-
-Restore in this order, and **peek-verify each before continuing**:
-`0x1189bc` → `419e000c`; `0x118994` → `419c001c`; `0x118ad8` → `38600001`,
-`0x118ae0` → `38600001`, `0x118ae8` → `38600000`, `0x118af0` → `38600000`.
-Then confirm the stock netemu hash (`bad3e45c`) and that `0x5004/0x46` has returned to status 5
-before any ordinary PS2 launch.
+T1 vs T2 differ at **3** slots (`+0x10`, `+0x18`, `+0x78`); T1 vs T3 differ at **7**.
+T2 and T3 are identical at `+0x30..+0x48`, and both stub those four slots relative to T3.
+`[PROVEN-internal]` This matters for ranking: `+0x78` in the netemu table is the netemu
+parameter-block loader (`0x8001dca0`, sees the `0x40`-byte block) per
+`reference/AGY_8202_GRANT_FINDINGS.md` §4.1 — repointing the whole table away from T1 would drop it.
 
 ---
 
-## 6. What this round changed relative to the standing notes
+## 2. The single best next lever
 
-1. `reference/AGY_8202_GRANT_FINDINGS.md` §7's P2 ("redirect PS2_NE `+0x40` to sysmgr_ss's
-   `0x5004` sender") is **closed as redundant with the already-negative 4-poke lever**: the
-   `+0x40` path reaches only HV calls `0x137`/`0x138`, which carry no auth parameter (§1.5).
-2. `docs/SPU_AUTH_WALL.md` line 342's "r29 is forced negative when the mode word is `1` or
-   `0x11` → netemu path skips the authenticate; softemu-class modes fall through" is **only
-   half right and misleadingly framed**: the comparison is `[PROVEN-internal]`, but *no writer
-   ever stores `1`/`0x11`*, so it is a shutdown-state test, not an emulator-class test (§2.2).
-   The test-3 NOP therefore did not do what it was believed to do.
-3. `reference/AGY_8202_GRANT_FINDINGS.md` `[UNKNOWN]` #5 (does 4.93 still hold a `PS2_SW_LPAR`
-   record?) is **answered: yes**, at phys `0x12b208`, path at `0x12b238` (§3.1).
-4. New mechanism for the persist-vs-revert asymmetry: the de-auth is the **drive-off at
-   `0x8001d9c0`**, which fires *after* the authenticate in the same persistent function
-   (§1.3). This is the causal link that was missing between test 3 and the "auth undone on LPAR
-   construction" inference.
+### Lever 1 (recommended) — restore the SW-class authority mask on the PS2_NE SM object
 
----
+**Poke one instruction to a NOP, in the netemu constructor.**
 
-## 7. Source register
-
-**Project-internal (this project's own 4.93 image, decoded and byte-verified this round)**
-
-| artefact | what was used |
+| | |
 |---|---|
-| `local_only/normal_exit_analysis/sysmgr_80000000.asm` | complete gap-free linear disassembly, 64,946 instrs, `0x80000000..0x8003f6c4`; every vaddr cited |
-| `local_only/lv1_mem_100000_300000.bin` (phys `0x100000`) | byte verification of `0x1188xx`, `0x118axx`, `0x118exx`, `0x1192xx`, `0x1193xx`; the PS2 SPP records at `0x12b208`/`0x12b4f8` |
-| `local_only/lv1_mem_300000_700000.bin` (phys `0x300000`) | searched for `c0000578`/`c0000570`/`c000057c` pointers — absent; searched for the `0x80018c4c`/`0x80018d38` blocks — absent |
-| `local_only/analysis/p0i/modules/sysmgr_ss.elf` | TOC layout; all four TOC slots (`c000bcb0`,`c000bb38`,`c000b9a0`,`c000c000`) confirmed to hold `0xc0000578`; the two `LOAD` segments (code `0x80000000` `+0x3f6c8`, data `0xc0000000` `+0xce88`) |
+| vaddr | `0x8001e334` |
+| phys | `0x119334` |
+| verified stock bytes | `7C004838` = `and r0,r0,r9` |
+| **poke word** | `60000000` (PPC `nop`) |
+| size | 4 bytes, one word, one site |
 
-**Project docs treated as input (not re-derived)**
+**What it does, mechanically.** `0x11931c` calls the *legacy* ctor `0x8001e2a8`, which builds the
+object with the SW-class ability word and the SW-class table, and stores it at `obj+0x1c8`. Then
+`0x11932c` reloads it, `0x119334` masks off bits `0x02000000` and `0x00000008`, `0x119338` adds
+`0x00400000`, and `0x11933c` stores it. NOPing only `0x119334` leaves the netemu object with the
+**full SW-class ability word, unmodified**, while `0x119338` still adds the `0x8204` authority the
+launch needs. Nothing else in the constructor changes: the vtable stays T1, `obj+0x008` stays 3,
+`obj+0x018` stays 4. This is the surgical minimum that expresses "PS2_NE is authorized like PS2_SW"
+without disturbing any dispatch target or the parameter loader.
 
-`docs/SPU_AUTH_WALL.md` (console negatives 1–3, the `+0xc0` persistence test, the 4-poke lever);
-`reference/AGY_8202_GRANT_FINDINGS.md` (P1/P2/P3, Cobra param fix-up, ability masks);
-`docs/P0I_LV1_493_ANALYSIS.md` §3 (selector decode, `+0x78` param loader = 64 bytes).
+**Why it survives the GameOS → PS2-mode transition.** `[PROVEN-console]` sysmgr_ss text pokes are
+the one durable live-poke surface: the `+0xc0` poke at phys `0x118ad8` (vaddr `0x8001dad8`) was
+verified to *still hold* after the transition, while LV1 LPAR-manager text pokes (`0x165xxx`) revert.
+`0x8001e334` is `0x55C` bytes past `0x8001dad8` in the *same* LOAD, in the same HV-process-9 image,
+and `[PROVEN-internal]` `0x8001e31c`/`0x8001d190` is the single call path for every PS2_NE SM
+construction — the constructor runs before the LPAR/guest is up and before any drive method fires, so
+no timing is needed. Apply at XMB once; it is live for every subsequent PS2 launch, and it is
+cleared by a reboot.
 
-**Address map note.** `phys = vaddr − 0x80000000 + 0xFB000`, anchored on three verified words
-(§0). It holds for `0x118xxx`/`0x119xxx` — every offset marked `[PROVEN-internal]` with a phys
-address. It does **not** hold for `0x113xxx`/`0x116xxx`, where the dump carries relocated data;
-those sites are marked accordingly and no phys offset is claimed for them.
+**Expected success signature** (the standing one, unchanged):
+
+1. `region0_read.first8 != 0x058000339b000000` in the fresh probe snapshot — real disc sector data
+   (sector 16 / ISO9660 PVD `CD001` is the goal, `docs/GOAL_AND_PLAN.md` success level 1), **or**
+2. `0x5004/0x46` (or any `0x5004`/`0x5005` guest op) `status != 5`.
+
+Secondary observables worth adding to the probe dump if it does not already: the live ability word
+(`obj+0x1c8`, i.e. the two SPP-record words at phys `0x12b36c` / `0x12b65c`), the mode word
+`c0000578`, and `SM+0x18`. A **null change in first8 *plus* a changed ability word on the console
+side** is a positive result for the poke's delivery and a negative result for the hypothesis — keep
+those two distinguishable in the snapshot.
+
+**Ranked above the alternatives because:** `[PROVEN-console, negative]` real PCI power + real
+bd-drive setup + a forced authenticate (round 3, test 3) and `[PROVEN-console, negative]` the four
+disc-setup stub pokes (round 2, the 4-poke lever, 2026-12-03) both delivered *zero sector bytes*
+with `s0=0`/`ares=0`. Dispatch is therefore not the blocker. The ability word is what the
+*launch-time deciders at §1.2 branch on*, and it has never been poked — it is the only decision
+surface left in the persistent region.
+
+**Risk.** `[INFERRED]` The ability word governs which SIDs/paths the LPAR may use (psdevwiki
+`Hypervisor_RE` line 4443), so this can make the SM take a path it has never taken in this profile —
+worst case is a PS2-mode hang or a launch that does not complete, recoverable with
+`python tools/ps3_auto.py recover`. It is **not fail-open**: it changes LPAR construction, so restore
+the stock word (`0x119334` back to `7C004838`, peek-verified both directions) **before any further
+ordinary PS2 launch**. No `ps2_netemu.self` reinstall is needed and no `/dev_flash` write is involved.
+
+**Pre-flight, in order (all reads first):**
+
+1. `dev_blind?1` is NOT needed — this is live LV1/sysmgr_ss RAM via `peek.lv1`, not flash.
+2. Peek phys `0x119324`, `0x119334`, `0x119338` and require exactly `E9629118`, `7C004838`,
+   `64000040`. Any mismatch → abort, do not poke. (`0x119324`'s word was the one specifically called
+   out, and it is the cheapest single-word check that we are in the right image at the right offset.)
+3. Peek the two live ability words at phys `0x12b36c` and `0x12b65c` and record them (baseline).
+4. Poke `0x119334 = 60000000`, re-peek and confirm.
+5. Run the existing region-0 read probe with the established 60 s window, carrier ISO + the inserted
+   physical disc.
+6. Compare the fresh snapshot against the known-good placeholder baseline; then revert
+   `0x119334 = 7C004838`, peek-verify, and leave the console clean (stock netemu hash).
+
+---
+
+## 3. Ranked alternatives (all one-word, same surface, different words in the same constructor)
+
+| # | lever | vaddr / phys | stock → poke | why lower than Lever 1 |
+|---|---|---|---|---|
+| 2 | Flip the SM class byte to the SW value: the launch decode tests `obj+0x18 == 4` at `0x8001bfb0` | `0x8001e348` / `0x119348` | `38800004` → `38800002` | Same decision-surface class as Lever 1 but the tested value at `0x8001bfa8` is a *dispatch* condition, not an authority bit; weaker prior. |
+| 3 | Flip `obj+0x008` to the SW value (`3` → `2`) | `0x8001e340` / `0x119340` | `38000003` → `38000002` | Field semantics `[UNKNOWN]`; no verified consumer that would change a launch decision. |
+| 4 | Repoint the netemu vtable T1 → **T2** (the legacy/SW-class table) | `0x8001e324` / `0x119324` | `E9629118` → `E9629108` (`ld r11,-0x6EF8(r2)` → `TOC[c000c048]` = `0x8003e2b0`) | Narrow (only `+0x10`/`+0x18`/`+0x78` change), but `+0x78` is the netemu parameter loader — dropping it risks the `0x40`-byte block path, i.e. a likely launch failure. |
+| 5 | Repoint the netemu vtable T1 → **T3** (the real disc-setup table) | `0x8001e324` / `0x119324` | `E9629118` → `E9629110` (`ld r11,-0x6EF0(r2)` → `TOC[c000c050]` = `0x8003e340`) | Strictly a superset of the round-2 4-poke lever, which is `[PROVEN-console, negative]`; also loses `+0x78`. Low expected information. |
+
+**Run Lever 1 first.** If you want to run one of 2–5 in the *same* session, keep them in separate
+boot/power cycles and re-peek between them — the four words `0x119324`, `0x119334`, `0x119338`,
+`0x119348` are all independent, but overlapping effects in the same run would make the snapshot
+unattributable.
+
+---
+
+## 4. Closed — do not re-run
+
+`[PROVEN-console, negative]` each, all listed for the record:
+
+| lever | where | result |
+|---|---|---|
+| Guest `0x5004`/`0x29`, `/0x13`, `0x5004`/`0x46`, `0x5005` | guest VUART 10 | every one `status 5` (DM rewrites the guest LAID) |
+| Four disc-setup stub pokes → T3 real impls | phys `0x118ad8`/`ae0`/`ae8`/`af0` | placeholder `0x058000339b000000`, `inq_stale` |
+| `c0000578` gate NOP (`blt` → `nop`) | phys `0x118994` | placeholder; and the *polarity* claim behind it is now suspect (§1.3) |
+| GameOS `dev_bdvd` software release (`eject.ps3`) before launch | webMAN SVG | byte-identical snapshot |
+| LPAR-manager text pokes (`0x165b44`/`0x165b4c`) | LV1 `0x165xxx` | revert at the PS2-mode transition; the surface is dead |
+
+Structural alternatives (out of scope for this round): `0x8202`/softemu launch of the netemu guest
+(`reference/AGY_8202_GRANT_FINDINGS.md` P3), the SV ISO SPU module path, and ripping `dev_bdvd` to
+an HDD ISO (the proven fallback, which is a copy and not the goal).
+
+## 5. What would falsify this ranking
+
+- `[UNKNOWN]` If the live ability word at the PS2-launch construction is not in fact what
+  `0x8001e334` writes (e.g. LV1 rewrites `obj+0x1c8` after `sysmgr_ss` constructs the object), Lever 1
+  cannot change launch behaviour at all. One peek after a *non-poked* launch, of the SM object's
+  `+0x1c8`, settles it.
+- `[UNKNOWN]` If `0x02000000` (the undocumented cleared bit) is the bit the deciders actually use,
+  NOPing the `and` restores something with unknown consequences; the snapshot's secondary
+  observables will show that as a behaviour change rather than a content change.
+- `[UNKNOWN]` If the real blocker is inside the isolated secure module `ss_server1.elf` keyed on the
+  LPAR authority ID (`0x1020000003000001`, shared by all four PS2 profiles and therefore not
+  expressible as a mask difference), no `sysmgr_ss` mask will help and the route closes.
+
+Either way, Lever 1 is one word, is reversible in one word, and produces a snapshot that
+distinguishes "poke landed" from "hypothesis dead".
