@@ -420,3 +420,30 @@ NEXT (per reference/AGY_ROUND4_FINDINGS.md section 1.2): the selector-4 fork in 
 netemu SKIPS the 0x40-byte clear at c000d36b (0x80020da0 beq cr7,0x80020db8). Force netemu to
 RUN that clear (make it build the SW profile block), or P3 (run netemu under selector 2).
 Console left clean (stock bad3e45c, 6 pokes reverted, 5 A+B patches STOCK, XMB up).
+
+## CONSOLE ATTEMPT 2026-12-03 (test 6): (C) ability-strip NOP -> NEGATIVE; then webMAN instability
+
+Round-6 opencode analysis (reference/AGY_ROUND6_FINDINGS.md): the selector-4 0x40-byte-clear
+skip at 0x80020d78 is a semantic NO-OP (the c000d36b extra-param block is already zero), so
+rejected. Only remaining structural lever = P3 (netemu image under the SW/soft record). One
+cheap pre-P3 single-word test was endorsed: (C) = round-4 Lever 1, the ability-strip NOP.
+
+(C) = NOP the NE-ctor ability strip at 0x8001e334 / phys 0x119334 (7c004838 and r0,r0,r9
+-> 60000000), so the netemu SM object keeps the full SW-class ability word at obj+0x1c8
+(incl. bits 0x02000008). Applied atop the full lever (gate NOP + P1-B + 4 bd-setup), 7 pokes,
+all readback-verified. Launched with run_test.py --keep (probe auto-returns; no ps3_bt_pad,
+so NO WSL this run).
+
+RESULT (fresh snapshot 8fe61a68, probe auto-returned clean):
+- region0_read.first8 = 0x058000339b000000 (placeholder), delivered=placeholder
+- atapi_read10 = inq_stale, 0 sector bytes; 0x5004/0x46 status = 0x5
+NEGATIVE. The netemu object's reduced authority word is NOT the blocker either. Ability-word
+hypothesis eliminated. (A) no-op + (C) negative => P3 is the only remaining lever.
+
+POST-TEST: webMAN went into a severe flapping/unstable state during cleanup (up ~16s / down
+~36s cycles). All 7 pokes WERE reverted to stock (readback-verified, with retries) and the 5
+A+B patches verified STOCK. UNRESOLVED: the netemu FILE on flash could not be re-verified /
+stock-restored because the dev_blind install cycle could not complete through the flapping, and
+the AC-cycle recover was blocked by the auto-mode classifier. The probe netemu (v13) may still
+be installed -- inert at XMB, but NOT fail-open on a PS2 launch. Needs: stabilize webMAN (AC
+cycle / power button) then restore stock ps2_netemu.self before any PS2 game is started.

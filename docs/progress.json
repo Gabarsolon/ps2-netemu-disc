@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-03",
-  "note": "round-6 analysis (no console run): selector-4 fork at 0x80020d78 byte-verified vs LV1 dump (phys 0x11bda0 = 419e0018); the 0x40-byte clear is the LPAR 'extra param' block (c000d36b, consumed by netemu vtable +0x78 = 0x8001dca0 at launch), already zero when the construct runs -> forcing the clear is a no-op; next lever = P3 (netemu image under the 0x8202 record)",
+  "note": "test 6: (C) ability-strip NOP NEGATIVE; A+C eliminated, P3 only lever left; webMAN unstable post-test, stock-restore pending",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
