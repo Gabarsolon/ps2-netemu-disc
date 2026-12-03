@@ -299,3 +299,35 @@ guest-reachable auth op returns status 5, and no LV1-pokable lever (bd-setup, ss
 dispatch bypasses) changes that. The guest-optical (firmware) route for live PS2-disc sector
 delivery is now comprehensively walled and the 4-poke lever hypothesis is closed. Console left clean
 (stock netemu `bad3e45c`, all pokes/patches stock, XMB online). See [[firmware-route-state]].
+
+## CONSOLE ATTEMPT 2026-12-03 (test 2): dev_bdvd release -> NO effect (negative)
+
+Tested whether releasing Cobra's GameOS hold on the drive interface (the ss_server1 decode's
+"drive interface open() failed / owned by the GameOS session that mounts dev_bdvd") lets the
+PS2_NE LPAR authenticate + read. NOTE: webMAN `eject.ps3`/`insert.ps3` on this box are SOFTWARE
+fake-events (do_umount / events 4,8 / 7,3), NOT physical motor commands -- the disc never moves;
+`eject.ps3` unmounts dev_bdvd, `insert.ps3`+`refresh.ps3` remount it (verified: dev_bdvd gone then
+back, disc SCES_549.41 still physically present throughout).
+
+Setup: v12 installed, 5 `patch_all_live` LV1 patches + 4 bd-setup pokes live, then `eject.ps3`
+(dev_bdvd software-unmounted, disc in), launch Buzz carrier + probe (fresh snap sha `9b6a63ab`).
+Result BYTE-IDENTICAL to the mounted-dev_bdvd baseline:
+
+- VUART auth `0x5004/0x29`, `0x5005/0x13`, `0x5004/0x46`: all `status 0x5`
+- `region0_read`: `first8 = 0x058000339b000000`, placeholder
+- `atapi_read10`: `inq_stale` (zero sector bytes)
+
+**Conclusion.** The drive's de-auth in the PS2_NE LPAR is INDEPENDENT of GameOS/Cobra mount state:
+releasing the dev_bdvd hold changes nothing. The drive is re-initialized / de-authed for the SW
+partition on LPAR takeover regardless of what GameOS did -- the non-persistence wall
+(AGY_COBRA_FEED_FINDINGS, Calyps0man) is confirmed from the console side. Combined with the
+2026-12-03 lever negative, every grounded firmware-route variable is now exhausted:
+device-assignment (softemu init: region 0 accepts), power/setup (4-poke lever: no effect), auth
+format (correct ps3dm: status 5), auth-site poke (patch E: no effect), GameOS hold release
+(dev_bdvd eject: no effect). All end at: reads complete with 0 bytes, auth status 5, SPU-enforced
+(ss_server1), unreachable from PS2_NE. The guest-optical (firmware) route is closed.
+
+Remaining straight-from-drive path = 0x8202/softemu (ps2_softemu retains CDVD/ATAPI + ps2_disc_auth
+under the drive-owning 0x8202 profile; large new effort, no public netemu precedent). Proven
+fallback (a copy) = rip dev_bdvd -> HDD PS2 ISO. Console left clean (stock netemu bad3e45c, all
+pokes/patches stock, dev_bdvd remounted, XMB online). See [[firmware-route-state]].

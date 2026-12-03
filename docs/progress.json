@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-03",
-  "note": "2026-12-03: flush restored (CONFIG re-enable + A+B LV1 patches + 60s window reproduce the placeholder baseline, sha 87ede5ef). 4-poke bd-setup lever then applied live and tested on hardware: NO effect - region-0 still placeholder 0x058000339b..., READ(10) delivers zero bytes (inq_stale), all 3 VUART auth ops (0x29/0x13/0x46) still status 5. Real PCI-power + bd-setup does not unlock sector delivery; auth is the wall, SPU-enforced (ss_server1), not LV1-pokable. Guest-optical route comprehensively walled; lever hypothesis closed. Console clean (stock bad3e45c).",
+  "note": "2026-12-03 test 2 (dev_bdvd release) NEGATIVE: webMAN eject/insert are software fake-events (disc never moves); software-unmounted dev_bdvd + lever + probe = byte-identical to baseline (auth status 5, region-0 placeholder, 0 bytes). Drive de-auth in PS2_NE LPAR is independent of GameOS mount state - non-persistence wall confirmed console-side. Every grounded firmware-route variable now exhausted (device-assign, power/setup, auth-format, auth-poke, GameOS-release). Guest-optical route closed. Remaining: 0x8202/softemu (large) or HDD-rip (a copy). Console clean (stock bad3e45c, dev_bdvd remounted).",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
