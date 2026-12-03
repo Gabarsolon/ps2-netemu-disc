@@ -9,21 +9,21 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 <!-- progress:start -->
 ## Progress
 
-![Project progress 48%](docs/progress.svg)
+![Project progress 49%](docs/progress.svg)
 
-**Overall: about 48%** (effort-weighted estimate; the real risk is not evenly spread).
+**Overall: about 49%** (effort-weighted estimate; the real risk is not evenly spread).
 
 | Stage | Weight | Done |
 |---|---:|---|
 | Patch / install / test pipeline and durable HDD log | 10% | `██████████` 100% |
 | Netemu partition talks to the drive (open, DMA map, ATAPI commands) | 20% | `██████████` 100% |
 | Level 1: read sector 16 (ISO9660 signature) | 10% | `█████████░` 88.0% |
-| Disc authentication (likely required for any data read) | 15% | `██████░░░░` 62.0% |
+| Disc authentication (likely required for any data read) | 15% | `██████░░░░` 65.0% |
 | Level 2: emulator disc layer reads from the drive (boot) | 25% | `░░░░░░░░░░` 0% |
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-03. 2026-12-03 test 2 (dev_bdvd release) NEGATIVE: webMAN eject/insert are software fake-events (disc never moves); software-unmounted dev_bdvd + lever + probe = byte-identical to baseline (auth status 5, region-0 placeholder, 0 bytes). Drive de-auth in PS2_NE LPAR is independent of GameOS mount state - non-persistence wall confirmed console-side. Every grounded firmware-route variable now exhausted (device-assign, power/setup, auth-format, auth-poke, GameOS-release). Guest-optical route closed. Remaining: 0x8202/softemu (large) or HDD-rip (a copy). Console clean (stock bad3e45c, dev_bdvd remounted)._
+_Last update: 2026-12-03. public-source report: 0x8202 grant vs 0x8204 - auth is privileged-caller (proc 3/9 ss 0x5004), not a grant word; 3 ranked RAM-only tests_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

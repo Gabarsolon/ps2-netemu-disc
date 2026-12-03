@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-03",
-  "note": "2026-12-03 test 2 (dev_bdvd release) NEGATIVE: webMAN eject/insert are software fake-events (disc never moves); software-unmounted dev_bdvd + lever + probe = byte-identical to baseline (auth status 5, region-0 placeholder, 0 bytes). Drive de-auth in PS2_NE LPAR is independent of GameOS mount state - non-persistence wall confirmed console-side. Every grounded firmware-route variable now exhausted (device-assign, power/setup, auth-format, auth-poke, GameOS-release). Guest-optical route closed. Remaining: 0x8202/softemu (large) or HDD-rip (a copy). Console clean (stock bad3e45c, dev_bdvd remounted).",
+  "note": "public-source report: 0x8202 grant vs 0x8204 - auth is privileged-caller (proc 3/9 ss 0x5004), not a grant word; 3 ranked RAM-only tests",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
@@ -20,7 +20,7 @@
     {
       "name": "Disc authentication (likely required for any data read)",
       "weight": 15,
-      "done": 62.0
+      "done": 65.0
     },
     {
       "name": "Level 2: emulator disc layer reads from the drive (boot)",
