@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-03",
-  "note": "v13 probe build: clean auto-return now flushes the partial-timer snapshot (offline gates all pass: decoder 8/8, build audits PASS, PC emulation 220/220); console test 5 (test-4 lever + v13 SELF) is next",
+  "note": "console test 5: v13 fresh read under full auth+P1-B lever = placeholder/status5 (conclusive NEGATIVE); test-4 was not stale; next = selector-4 0x40-byte-clear skip at 0x80020d78",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

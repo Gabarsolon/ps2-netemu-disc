@@ -1,0 +1,34 @@
+Repo C:\Users\remus\ps2-netemu-disc. PS3 CECH-25xx, Evilnat 4.93 + Cobra. Owner's own hardware.
+
+CONSTRAINT: do NOT use WSL or any Linux distro (it is shut down). Windows-native only (PowerShell,
+Git Bash, python, the repo's clang/ld.lld pipeline). C: paths only. No wsl.exe, no /mnt/ paths.
+
+CONTEXT: the v12 netemu probe owns the optical drive during netemu boot, reads region-0, runs VUART
+0x5004 auth, and writes a 512-byte snapshot to /dev_hdd0/tmp/netemu_owned_snapshot.bin. On console
+test 4 the lever (drive-off skip) produced a CLEAN fast auto-return to XMB -- and the probe did NOT
+write a fresh snapshot (the HDD file was byte-identical to the prior run, sha 9cedffc0). Read
+docs/SPU_AUTH_WALL.md "test 4" section for the full result.
+
+PROBLEM TO FIX: the snapshot flush (write_snapshot) only fires at the TERMINAL tick after the gate
+count==100 over DELAY (20s), which is reached when the exit STALLS. On a clean fast return the gate
+never reaches TERMINAL, so no snapshot is written. Make the probe ALSO flush on a clean auto-return.
+
+FILES (read them first, do NOT guess):
+- experiments/netemu_firmware_probe1/src/owned.c   (owned_startup, tick() state machine, write_snapshot)
+- experiments/netemu_firmware_probe1/src/owned.h   (DELAY, state enum READY/TIMER/TERMINAL/... )
+- experiments/netemu_firmware_probe1/build.py       (clang --target=powerpc64 ... + ld.lld; store-audit)
+- experiments/netemu_firmware_probe1/decode_snapshot.py
+
+TASK:
+1. Read owned.c/owned.h and map the exact tick() pipeline and every write_snapshot() trigger.
+2. Propose the MINIMAL change so write_snapshot also fires on a clean return path (e.g. lower the
+   count threshold, or add a second trigger when the shutdown/return hook runs before TERMINAL),
+   WITHOUT breaking the existing stalled-exit path and WITHOUT changing the ownership/epoch gate
+   (caller==0x18cb8) or the RW-store safety (must stay fail-open: any store only inside proven RW
+   ranges; audit store targets). Keep the v12 marker and snapshot layout so decode_snapshot.py still
+   parses it. Bump the marker's low nibble (v12 -> v13) if the layout changes at all.
+3. Make the edit, then rebuild with build.py and report the store-audit result (must be
+   PASS_ALL_STORE_WORDS_MATCH or equivalent) and the new SELF sha256. Do NOT install to the console
+   (I run the audited installer myself).
+Write a short summary of the change + the new sha to reference/AGY_ROUND5_PROBE_FIX.md.
+Mark PROVEN/INFERRED/UNKNOWN. If build.py needs a tool you cannot run, say exactly what and stop.

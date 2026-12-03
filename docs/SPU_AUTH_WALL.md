@@ -391,3 +391,32 @@ snapshot on a clean return; marker 0x4f574e375a00000d. Offline gates all pass
 coverage 249/249). SELF sha 646823b52da449d34733754069a5d2a37f92b6473bbd7776fae4bda5f6b9969d,
 NOT installed yet. The console test-5 run (same test-4 lever + v13 SELF through the
 owner-run installer) is the next action.
+
+## CONSOLE ATTEMPT 2026-12-03 (test 5): v13 probe + P1-B lever -> conclusive read, NEGATIVE
+
+Round-5 built a v13 probe (flush on clean auto-return; marker 0x4f574e375a00000d;
+build reproduced on my own build.py: sha 646823b5, ir_audit PASS_BOUNDED_STORE_POINTERS,
+assembly_audit PASS_ALL_STORE_WORDS_MATCH, decrypt_roundtrip_exact). Re-ran the exact
+test-4 lever (gate NOP 0x118994 + P1-B drive-off skip 0x1189bc + 4 bd-setup pokes).
+
+Fresh snapshot sha 597ace8b, delivery=stalled_terminal (the probe got its full 20s/
+count==100 window during the 60s run; webMAN returned clean, no freeze):
+- region0_read.first8 = 0x058000339b000000 (placeholder), delivered=placeholder
+- atapi_read10 = inq_stale, 0 sector bytes
+- 0x5004/0x46 status = 0x5
+
+CORRECTION to test 4: test 4 was NOT a stale/missing snapshot. v12 produced byte-identical
+output (9cedffc0) because the READ RESULT was identical placeholder; v13's different hash
+(597ace8b) is only the marker bump, not a changed read. The region-0 read is UNCHANGED across
+tests 3/4/5.
+
+CONCLUSION: the full softemu-equivalent sequence on the persistent sysmgr_ss surface --
+PCI power + bd-drive setup + un-gated 0x5004/0x46 authenticate + P1-B (authenticate is the
+LAST privileged drive op before LPAR construct) -- still delivers 0 sector bytes and auth
+status 5. P1-B removed test-3's exit-freeze but changed nothing about the read. The 0x8204
+netemu LPAR construction undoes/ignores any pre-construct authenticate. Conclusively negative.
+
+NEXT (per reference/AGY_ROUND4_FINDINGS.md section 1.2): the selector-4 fork in 0x80020d78 --
+netemu SKIPS the 0x40-byte clear at c000d36b (0x80020da0 beq cr7,0x80020db8). Force netemu to
+RUN that clear (make it build the SW profile block), or P3 (run netemu under selector 2).
+Console left clean (stock bad3e45c, 6 pokes reverted, 5 A+B patches STOCK, XMB up).
