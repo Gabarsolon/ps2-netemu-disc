@@ -268,3 +268,34 @@ probe's snapshot never reached HDD. Findings:
 `.CONFIG` (rename `.agy-off` back) and/or resolve the physical-disc interference, then reproduce
 a fresh placeholder snapshot (the known-good baseline) and only then apply the 4 bd-setup pokes
 and read region-0. The lever itself is fully analysed and staged. See [[firmware-route-state]].
+
+## CONSOLE ATTEMPT 2026-12-03: flush restored, 4-poke lever applied live -> NO effect (negative result)
+
+The diagnostic flush is fixed and the staged lever was finally tested on hardware. Result: the
+four bd-setup pokes change nothing in the guest-optical read path.
+
+**Flush restored.** A plain CONFIG-only run (carrier `.CONFIG` renamed back from `.agy-off`,
+v12 installed, no A+B patches, 40 s window) STILL wrote no snapshot ("NO NEW RUN"). After also
+applying the five `tools/patch_all_live.py` LV1 patches (ss_server1 x3 + ss_server3 x2) and
+widening the window to 60 s, the probe delivered a fresh snapshot (sha `87ede5ef`, a new boot TB) --
+the known-good placeholder baseline. So the flush needs the A+B patches live, not just the CONFIG.
+
+**Lever test (PROVEN negative).** With the baseline reproduced, applied the four bd-setup stub
+pokes live at XMB (`scratch/apply_pokes.py apply`; all four peek-verified
+`386000xx -> 4800xxxx`), then ran the probe again (fresh snapshot sha `aa90a19d`). The optical
+read path was byte-identical to the no-poke baseline:
+
+- `region0_read`: storage_read status 0, async 0, `first8 = 0x058000339b000000`, `delivered: placeholder`
+- `atapi_read10` (READ(10)): ret 0, `data8 = 0x058000339b000000`, `signature: inq_stale`
+  (the READ left the buffer at the earlier INQUIRY bytes -- zero sector bytes delivered)
+- VUART auth `0x5004/0x29`, `0x5005/0x13`, `0x5004/0x46` (AUTHENTICATE BD drive): all still `status 0x5`
+- device unchanged: opened 0, bus 4 / dev 2, IRQ connect 0, DMA map 0, close 0
+
+**Conclusion.** Enabling real PCI power + real bd-drive setup (the sysmgr_ss T3 impls) in the PS2_NE
+partition does NOT make the drive deliver PS2 sectors to the guest. The reads "succeed" (status 0)
+but transfer zero bytes -- classic unauthenticated-media behavior. Authentication, not power/setup,
+is the wall, and it is enforced by the secure SS manager (ss_server1) on the isolated SPU: every
+guest-reachable auth op returns status 5, and no LV1-pokable lever (bd-setup, ss_server1/ss_server3
+dispatch bypasses) changes that. The guest-optical (firmware) route for live PS2-disc sector
+delivery is now comprehensively walled and the 4-poke lever hypothesis is closed. Console left clean
+(stock netemu `bad3e45c`, all pokes/patches stock, XMB online). See [[firmware-route-state]].
