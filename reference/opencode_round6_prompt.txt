@@ -1,0 +1,33 @@
+Repo C:\Users\remus\ps2-netemu-disc. PS3 CECH-25xx, Evilnat 4.93 + Cobra. Owner's own hardware.
+Live LV1 RAM pokes only (reboot-recoverable), no /dev_flash writes.
+
+CONSTRAINT: do NOT use WSL or any Linux distro (shut down). Windows-native only (PowerShell, Git Bash,
+python, pyghidra). C: paths only. No wsl.exe, no /mnt/ paths.
+
+STATE (PROVEN-console, do NOT re-derive): tests 3/4/5 in docs/SPU_AUTH_WALL.md all NEGATIVE -- the
+region-0 read stays placeholder 0x058000339b000000 and 0x5004/0x46 stays status 5 under every lever
+on the persistent sysmgr_ss surface (power + bd-setup + un-gated authenticate + P1-B drive-off skip).
+Inference: the 0x8204 netemu LPAR *construction* undoes/ignores any pre-construct drive authenticate.
+
+NEXT LEVER TO ANALYZE (from reference/AGY_ROUND4_FINDINGS.md section 1.2): in sysmgr_ss the LPAR
+construct entry 0x80020d78 has ONE selector-dependent fork:
+    80020d8c: cmpwi cr7,r31,0x4          ; selector==4 (netemu)?
+    80020da0: beq cr7,0x80020db8         ; netemu SKIPS the next 4 instrs
+    80020da4..db4: ld TOC c000d35b; addi r3,r9,0x10; stb r0,0x4(r9); bl 0x80036c14 (clear 0x40 bytes at c000d36b)
+So selector 4 (netemu) SKIPS the 0x40-byte clear at c000d36b that selectors 1/2 (ps2_emu/softemu) run.
+
+TASK:
+1. Read local_only/normal_exit_analysis/sysmgr_80000000.asm around 0x80020d78..0x80020dd0 and the
+   callee 0x80036c14 (what the 0x40-byte clear/memset actually does) and what c000d36b / c000d35b hold
+   (follow the TOC pointer; is c000d36b a profile/ability/grant block consumed later in construction?).
+2. Decide whether forcing netemu to RUN the clear (make 0x80020da0 beq NOT taken) is a sound single
+   persistent poke. phys = vaddr - 0x80000000 + 0xFB000, so 0x80020da0 -> phys 0x11bda0. VERIFY the
+   stock bytes at phys 0x11bda0 (and the whole 0x80020d8c..0x80020db8 block) against
+   local_only/lv1_mem_100000_300000.bin (base phys 0x100000) -- quote the actual dump bytes. Give the
+   exact poke (e.g. beq -> nop 0x60000000, or invert to bne) and the resulting control flow.
+3. Also assess the RISK that running the clear with r9 pointing at netemu's (not softemu's) block
+   corrupts construction -> hang. Give the expected probe success signature (region-0 first8 !=
+   0x058000339b000000, or 0x5004/0x46 status != 5) and the failure/recovery mode.
+4. Rank this against P3 (run netemu under selector 2). One recommendation.
+Mark PROVEN-internal / INFERRED / UNKNOWN with file:line + dump-byte citations. Do NOT invent offsets;
+if a byte is not in the dump, say so. Write to reference/AGY_ROUND6_FINDINGS.md.

@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-03. console test 5: v13 fresh read under full auth+P1-B lever = placeholder/status5 (conclusive NEGATIVE); test-4 was not stale; next = selector-4 0x40-byte-clear skip at 0x80020d78_
+_Last update: 2026-12-03. round-6 analysis (no console run): selector-4 fork at 0x80020d78 byte-verified vs LV1 dump (phys 0x11bda0 = 419e0018); the 0x40-byte clear is the LPAR 'extra param' block (c000d36b, consumed by netemu vtable +0x78 = 0x8001dca0 at launch), already zero when the construct runs -&gt; forcing the clear is a no-op; next lever = P3 (netemu image under the 0x8202 record)_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
