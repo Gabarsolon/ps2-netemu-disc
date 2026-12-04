@@ -133,9 +133,20 @@ poke.lv2?a944=485313bc               # b 0x0053BD00   (was 7c7f1b78)
 ```
 `0x485313bc`: `0xa944 + 0x5313BC = 0x53BD00`. `0x4bacec30`: `0x53BD18 − 0x5313D0 = 0xa948`.
 
-**Pre-poke verify (console, read-only):** `peek.lv2?a944` must read `7c7f1b78`; `peek.lv2?a928` must
-read `7d800026` (the `mfcr r12` prologue). If either mismatches, the kernel moved this boot →
-re-derive before poking.
+**Pre-poke verify (console, read-only):** `peek.lv2?a944` must read `7c7f1b78`.
+`[P-console]` **LIVE-VALIDATED 2026-12-04** (`scratch/peek_lv2_validate.py`, `scratch/peek_lv2_dump.py`):
+- `peek.lv2?a944 = 7c7f1b78` ✓ (hook site, stock, not itself hooked); `peek.lv2?aa78 = 7be40620` ✓
+  (the `rldicl r4,r31,0,0x38` selector emit); `peek.lv2?53bd00 = 00000000` ✓ (trampoline scratch free).
+- **`peek.lv2?a928 = 485167d0`**, NOT the stock `7d800026`: Cobra has hooked the function entry live
+  (`b 0x5210f8`). Cobra's hook at `0x5210f8` saves r3/r4/r5, calls `0x5323ec`, then at `0x52115c`
+  executes the **displaced original `mfcr r12`** (`7d800026`) and `0x521160: bl 0xa92c` — it
+  **resumes the original body** with r3/r4/r5 (op/buf/size) restored (`0x521150-0x521158`). So the
+  stock body — including the `0xa944` hook site and the `0xaa78` selector emit — **does execute** in
+  normal flow. Injecting at `0xa944` is therefore valid alongside Cobra's entry hook.
+- **`0xa944` is live-RW:** an identical-value poke (`poke.lv2?a944=7c7f1b78`) returned HTTP 200, read
+  back `7c7f1b78`, console stayed up (XMB, 69 W). RW CONFIRMED `[P-console]`.
+So the `peek.lv2?a928` check is NOT a stop (it reflects Cobra's live hook, expected); gate only on
+`peek.lv2?a944 == 7c7f1b78`. If that mismatches, the kernel moved this boot → re-derive before poking.
 
 Revert: restore `0xa944 = 7c7f1b78`; zero the trampoline. Or reboot (pokes vanish).
 
@@ -178,7 +189,7 @@ re-write Cobra's `38a00040` / `60638204`, or reboot.
 
 | mechanism | store targets | RW? | basis |
 |---|---|---|---|
-| A | hook word at LV2 kernel text `0xa928+0x1c = 0xa944` | **RW** `[INF]`, verify first | LV2 kernel text; webMAN patches kernel text routinely. Lower than the project's proven pokes (`0x165xxx/0x53xxxx/0x714xxx`), so confirm with an identical-value write + read-back before the real poke. Never a store into read-only emulator memory (powers the PS3 off, `docs/NETEMU_KNOWLEDGE.md`) |
+| A | hook word at LV2 kernel text `0xa928+0x1c = 0xa944` | **RW — CONFIRMED** `[P-console]` 2026-12-04 | identical-value `poke.lv2?a944=7c7f1b78` → HTTP 200, read-back match, console stayed up (§1.3) |
 | A | trampoline region `T` (e.g. `0x0053BD00`) | **RW** | Cobra stage2 scratch — Cobra patches `0x0053xxxx` live (`tools/patch_lv2_cobra.py`); peek-verify zero before use |
 | B | VSH process text (2 words at `0xD4E28`/`0xD4E34`) | **RW** (GameOS process code pages, writable via PS3MAPI set_proc_mem) | `local_only/mamba_main.c:439` |
 | — | `poke.lv1` record bytes (§2, phys `0x12B24B`) | **RW** | round-7 §2, `[P-console]` LV1 data window `[0x100000,0x300000)` |
@@ -233,5 +244,8 @@ hypothesis under test.
 | LV2 kernel text is live-RW-pokable | P-console | `tools/patch_lv2_cobra.py`; `tools/patch_all_live.py:38-56` |
 | LV2 4.93 syscall table @ `0x363be0` (descriptor-ptr, 1024 entries); sc379 `sys_sm_shutdown` = `0xa928` | P-int (this session) | `scratch/lv2_tbl.py`, `scratch/lv2_sc379.py` |
 | `op` held in r31; selector = op low byte emitted at `0xaa78`→`bl 0x261640`; valid ops converge at `0xaa5c`; flip site `0xa944` | P-int (this session) | `scratch/lv2_dis_smshutdown.py` |
-| `0xa944` is live-RW via poke.lv2 | INF — verify with identical-write read-back first | §3 |
+| `0xa944` is live-RW via poke.lv2 | **P-console 2026-12-04** | identical-write + readback, console stayed up |
+| live: `0xa928` Cobra-hooked (`b 0x5210f8`) but resumes body via `bl 0xa92c` → `0xa944`/`0xaa78` still run | **P-console 2026-12-04** | `scratch/peek_lv2_dump.py` |
+| live: PS2_SW record `/local_sys0/ps2emu/ps2_softemu.self` @0x12b238, ability `0x201226d` (bit0x8); TDU `SLES_544.66` inserted (PS2) | **P-console 2026-12-04** | `scratch/smgate_preflight.py`; webMAN disc info |
+| SM object gate address (round-7 `0x7a01b0`) is wrong for 4.93; selector-2 resolution still UNKNOWN | UNK | `scratch/smgate_preflight.py` (non-pointer data); round-7 §0.1 |
 | VSH pid + process base; PS3MAPI transport on this console (Mech B only) | UNK | §2 — needed only if A's read-back verify fails |
