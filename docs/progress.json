@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-04",
-  "note": "round-7 P3 plan (reference/AGY_ROUND7_P3_PLAN.md): executable live-poke procedure to run ps2_netemu.self under the 0x8202 soft profile. Verified this session: SW/NE LPAR record strings byte-exact in the LV1 dump (phys 0x12b238/0x12b528, NE authority at 0x12b500); 4.93 VSH launch pair confirmed at ELF 0xd4e28/0xd4e34 with live addresses 0x16d4e28/0x16d4e34 (VSH base 0x910000, webman_debug_mem.h); 4.93 sysmgr selector-2 decode mapped (ability bit 0x8 gate at 0x8001bff4, mode 2 at 0x8001c090, construct bl 0x80020d78 at 0x8001c078); Cobra hook param compare located at live 0x00530830 (r31=op, r30=block) with the inlined build_netemu_params at 0x005308dc..0x0053097c; param fix-up trampoline (30 words) generated + decode-verified. Steps 1-3 = 6 live pokes on proven-durable surfaces; step 4 optional and NOT required (soft class +0x78 is a stub, probe self-writes its snapshot). Open: which SM object a GameOS 0x8202 request resolves to (read-only pre-flight in the plan).",
+  "note": "round-8 step-3 rework: VSH +0x900000 mapping disproven (VSH=GameOS process mem, not poke.lv2); selector flip relocated to LV2 sys_sm_shutdown syscall-379 op-flip (Mech A) or PS3MAPI VSH process write (Mech B); size 0x40 + param fix-up proven non-obstacles",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

@@ -1,0 +1,85 @@
+Repo C:\Users\remus\ps2-netemu-disc. PS3 CECH-25xx slim, Evilnat 4.93 + Cobra 8.x, webMAN MOD
+1.47.48 at 192.168.0.169. Owner's own hardware, own discs, offline on own LAN. Device-compatibility
+engineering only. Live LV1/LV2 RAM pokes via webMAN (peek.lv1/poke.lv1, peek.lv2/poke.lv2),
+reboot-recoverable, NO /dev_flash writes. Read AGENTS.md for the full scope/safety framing.
+
+CONSTRAINT: do NOT use WSL/Linux (shut down). Windows-native only (PowerShell, Git Bash, python,
+pyghidra), C: paths. OUTPUT DISCIPLINE: do NOT dump full disassembly or scan loops into the log.
+Cite at most the specific lines you rely on (file:line). Go straight to the executable procedure.
+Keep the log small. Mark every claim PROVEN-internal / INFERRED / UNKNOWN with a citation. Do NOT
+invent offsets. You only do analysis/build; the human runs every audited console step.
+
+=== THE BLOCKER YOU ARE FIXING (do NOT re-chase it) ===
+reference/AGY_ROUND7_P3_PLAN.md §3 assumed the VSH PS2-launch site maps into LV2 kernel memory at
+live = (VSH ELF vaddr + 0x900000), i.e. size word 0x16D4E28 / op word 0x16D4E34, poke-able with
+poke.lv2. CONSOLE RESULT (verified read-only this round): peek.lv2 at LV2 kernel addresses parses
+fine (e.g. 0x5308B0, and the raw ELF vaddr 0xD4E28), but peek.lv2 at 0x910000+ (the 0x16D4E28
+site) returns NO readable view. VSH lives in GameOS *process* memory, which is NOT in the poke.lv2
+(LV2-kernel) address space. So the +0x900000 mapping is WRONG and §3 as written cannot fire. The
+selector flip (0x8204 selector-2 / 0x8202... read carefully: the P3 run needs selector 2 = op word
+0x8202 with size 0x4F0; today Cobra has rewritten the VSH site to the native 0x8204 / size 0x40)
+CANNOT be done at the VSH source with poke.lv2. Steps 1-2 (the PS2_SW LPAR record path overwrite,
+reference/AGY_ROUND7_P3_PLAN.md §1-§2, phys 0x12B24B via poke.lv1) ARE reachable and are inert
+without the selector flip. Do NOT reopen the +0x900000 theory.
+
+=== GOAL: produce reference/AGY_ROUND8_STEP3_REWORK.md ===
+An EXACT, EXECUTABLE on-console procedure that achieves selector 2 (a sys_sm_shutdown request with
+op 0x8202 and the full 0x4F0 soft param block reaching the System Manager / LPAR construction)
+WITHOUT poking the VSH process memory. Two candidate mechanisms -- evaluate BOTH, pick the one that
+is reachable with the tools we have, and deliver it fully:
+
+MECHANISM A (preferred if it works) -- force selector 2 inside the LV2-kernel Cobra
+sys_sm_shutdown hook, which IS poke.lv2-addressable (0x0053xxxx).
+  reference/AGY_ROUND7_P3_PLAN.md §4 already documents this surface in detail and even gives a
+  decode-verified trampoline skeleton (hook word at 0x00530830, trampoline at 0x0053BD00, from
+  scratch/round7_p3_trampoline.py). At that hook r31 = the op the VSH requested and r30 = the
+  kernel param block already populated by copy_from_user (reference/AGY_ROUND7_P3_PLAN.md:218-224,
+  §7 claim register). Cobra's own branch logic keys on op: 0x8202 -> prepare_ps2emu=1, no fatal, no
+  build_netemu_params; 0x8204 -> the ISO/optical path with build_netemu_params + the optical fatal
+  (local_only/cobra_storage_ext.c:2559-2599). TASK: specify the poke.lv2 code injection at the hook
+  that, when the VSH issues the NATIVE 0x8204 launch (op 0x8204, size 0x40 block), REWRITES r31 to
+  0x8202 AND reconstructs/repoints r30 to a full 0x4F0 soft-shaped block so the request reaches LPAR
+  construction as selector 2. Decide precisely: (a) can you rewrite r31=0x8202 and let Cobra's own
+  0x8202 branch run, given r30 only holds the 0x40-byte native block (is the size carried separately,
+  in a register or in the block; where is the 0x4F0 vs 0x40 length consumed downstream)? Cite the
+  exact site that reads the length. (b) If the full 0x4F0 block must be synthesized, give the exact
+  bytes/trampoline that builds it (what the extra 0x4B0 bytes must contain for the soft class -- or
+  prove they are don't-care for the diagnostic). (c) Confirm fail-open: every op other than the one
+  P3 launch falls through bit-identically. Give the exact hook word, the full trampoline (words +
+  decode + dcbf/sync/icbi/isync), peek-verify-zero preflight, readbacks, and the revert.
+  CRITICAL: audit every store target is inside a proven-RW LV2 range (0x0053xxxx Cobra stage2 text,
+  per tools/patch_lv2_cobra.py and docs/NETEMU_KNOWLEDGE.md memory rules) -- a store into read-only
+  emulator memory powers the console off. List each store addr and why it is RW.
+
+MECHANISM B (fallback) -- write the VSH process memory directly via webMAN's ps3mapi /
+process-memory endpoint (not poke.lv2). Research what webMAN MOD 1.47.48 actually exposes:
+  does it have an HTTP endpoint that writes GameOS/VSH (vsh.self) process memory (e.g. a
+  getmeminfo/setmem.ps3mapi / lv2 process_getmem / vsh poke), and what is its exact URL syntax?
+  Check the webMAN source refs we already have (grep the repo + local_only for ps3mapi, process,
+  vsh, setmem, poke) and the public webMAN MOD / PS3MAPI API before asserting anything. If such an
+  endpoint exists and can write the VSH text at the live VSH site, give: the exact URL(s) to write
+  the two words (size 0x4F0, op 0x8202) at the correct VSH process address, how to derive that
+  address (VSH process base + ELF vaddr 0xD4E28/0xD4E34 -- the ELF sites are PROVEN in
+  reference/AGY_ROUND7_P3_PLAN.md §3.1), a read-back proof, and the revert. If webMAN 1.47.48 has NO
+  such process-memory write, say so plainly with the evidence and fall back to Mechanism A.
+
+DELIVER in reference/AGY_ROUND8_STEP3_REWORK.md:
+  0. One-paragraph verdict: which mechanism, and whether P3's selector flip is doable with the tools
+     we have (poke.lv2 and/or a webMAN process-mem endpoint). If NEITHER works, say so plainly and
+     stop -- that is a valid, important result.
+  1. The chosen mechanism as a numbered, copy-pasteable procedure (exact webMAN URLs + expected
+     readbacks for each step), slotting in as the replacement for AGY_ROUND7_P3_PLAN.md §3. Keep
+     §1 (poke.lv1 record locate), §2 (poke.lv1 path repoint), §5 (launch via run_test.py --keep,
+     the auto-returning v13 probe, success = region0 first8 != 0x058000339b000000 or 0x5004/0x46
+     status != 5), and §5.3-§5.4 recovery/revert unchanged -- reference them, do not restate.
+  2. A store-target audit table (every poke addr, RW-proven? cite).
+  3. Updated claim register for the reworked step.
+
+READ (build on, do not re-derive): reference/AGY_ROUND7_P3_PLAN.md (whole, esp §3, §4, §7);
+reference/AGY_8202_GRANT_FINDINGS.md §4.4 + §0.3-0.4; docs/SPU_AUTH_WALL.md;
+local_only/cobra_storage_ext.c (the sys_sm_shutdown hook, build_netemu_params, the op branches);
+tools/patch_lv2_cobra.py and tools/patch_cobra_netemu_disc.py (the proven poke.lv2 trampoline
+mechanism + RW ranges); scratch/round7_p3_trampoline.py (the skeleton trampoline);
+local_only/webman_debug_mem.h (webMAN's own memory-view endpoints) and grep the repo for ps3mapi.
+Do NOT modify any file other than creating reference/AGY_ROUND8_STEP3_REWORK.md. Do NOT touch the
+console. Produce the plan only.
