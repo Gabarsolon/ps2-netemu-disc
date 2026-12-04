@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-04. round-8 step-3 rework: VSH +0x900000 mapping disproven (VSH=GameOS process mem, not poke.lv2); selector flip relocated to LV2 sys_sm_shutdown syscall-379 op-flip (Mech A) or PS3MAPI VSH process write (Mech B); size 0x40 + param fix-up proven non-obstacles_
+_Last update: 2026-12-04. round-8 Mech A PINNED: 4.93 sys_sm_shutdown=0xa928 (syscall table 0x363be0 entry 379); op in r31, selector=low byte at 0xaa78; flip 0x8204-&gt;0x8202 via trampoline hook at 0xa944 (T=0x53BD00), branch words verified_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

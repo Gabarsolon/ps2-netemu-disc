@@ -42,9 +42,9 @@ Two size/shape worries from round-7 are **not** obstacles:
   UFS helpers (`experiments/netemu_firmware_probe1/src/owned.c:460-469`), so the region-0 read and
   the snapshot flush do not depend on it. **Not needed for this diagnostic.**
 
-**Chosen mechanism: A (LV2 `op`-flip), with B (PS3MAPI VSH write) as the fallback.** Each is doable
-in principle with the tools this project has, and each has exactly **one** bounded derivation left
-(named below). The Cobra LV2 hook's own `param` local is *not* a lever — flipping it changes only
+**Chosen mechanism: A (LV2 `op`-flip) — now fully PINNED (§1.2: handler `0xa928`, flip site `0xa944`,
+exact trampoline §1.3), with B (PS3MAPI VSH write) as the fallback.** The Cobra LV2 hook's own
+`param` local is *not* a lever — flipping it changes only
 Cobra's branch choice, not the `op` the kernel sends to the SM (`shutdown_copy_params_patched`
 copies the param block and branches; it does not build the SM packet —
 `local_only/cobra_storage_ext.c:2552-2599`).
@@ -67,44 +67,77 @@ resolves to the `PS2_SW` record, loads `ps2_netemu.self` under the **soft/legacy
 the SLL load worker's branch chain runs the privileged `0x5004/0x02` disc authenticate that the
 `0x8204` path skips (`reference/AGY_8202_GRANT_FINDINGS.md:288-303` §3.4) — the whole P3 premise.
 
-### 1.2 The one bounded derivation left: the LV2 syscall-379 handler entry
+### 1.2 The LV2 syscall-379 handler — PINNED (this session, pyghidra on the 4.93 kernel)
 
-`[UNK]` the exact LV2 address. Derive it (static, off-console) from the already-analyzed project
-`local_only/p16_service_context/ghidra/projects/lv2_targeted_d7f9d4de3683` (or re-import
-`local_only/p16_service_context/lv2_kernel.elf`, base `0x8000000000000000`), via pyghidra
-(`-Xmx3G`, one job):
+`[P-int]` From `local_only/p16_service_context/lv2_kernel.elf` (4.93, base `0x8000000000000000`,
+project `lv2_targeted_d7f9d4de3683`; `scratch/lv2_sc379.py`, `scratch/lv2_tbl.py`,
+`scratch/lv2_dis_smshutdown.py`):
 
-1. Locate the LV2 syscall dispatch table; read entry **379** → the `sys_sm_shutdown` handler VA.
-   (Cross-check: the handler is the function containing the call Cobra patches as
-   `shutdown_copy_params_call`, i.e. the caller of the copy-params subroutine that Cobra replaces
-   with `shutdown_copy_params_patched` — `local_only/cobra_storage_ext.c:3447`.)
-2. In that handler, find the first instruction that uses `op` (syscall arg0, r3). Inject there.
-3. Convert the handler VA to its `poke.lv2` address (`live = VA − 0x8000000000000000`); confirm it
-   lies in the proven-RW LV2 kernel text window (same class as Cobra's `0x0053xxxx` patches and the
-   `ss_server` pokes at `0x714xxx`).
+- Syscall dispatch table (descriptor-pointer array, 1024 entries, stride 8) at VA `0x8000000000363be0`.
+- Entry **379** (`0x363be0 + 379*8 = 0x363f58`) → descriptor `0x8000000000303c40` → function entry
+  **`0x800000000000a928`** = `sys_sm_shutdown`. Live `peek.lv2`/`poke.lv2` address = **`0xa928`**
+  (`live = VA − 0x8000000000000000`). Cross-check vs 3.55 (`sc 379 = 0x0097ac`,
+  `local_only/agy/bt_hardcut_wake_analysis.md:103`): same low-text cluster, with `sc 377 = 0x0b6dc`,
+  `sc 378 = 0xab48`, `sc 380 = 0xa798` adjacent — consistent.
+
+`[P-int]` Decoded body (`scratch/lv2_dis_smshutdown.py` output):
+
+- `0xa944: or r31,r3,r3` → **`op` is held in r31** for the whole function; `r30 = size` (arg2),
+  `r28 = buf` (arg1).
+- Root/permission gate at `0xa9a4-0xa9b4`; size bound `cmpldi r30,0x600; bgt → err` at `0xaa04-0xaa10`.
+- Op dispatch `0xaa14-0xab14`: the valid ops `0x100, 0x200, 0x8202, 0x8204, 0x8201, 0x1100, 0x1200`
+  (note `0x8204` matched at `0xaa34-0xaa40`: `li r0,0; ori r0,r0,0x8204; cmpd cr7,r31,r0; beq 0xaa5c`)
+  all converge at **`0xaa5c`**; anything else → error return.
+- **The selector is the op low byte, emitted at `0xaa78: rldicl r4,r31,0x0,0x38`** (`r4 = r31 & 0xFF`)
+  → `bl 0x8000000000261640` (r3 = the SM/VUART context `r29`); the op high byte `0x82` is emitted at
+  `0xaa68: rldicl r4,r31,0x38,0x38` → `bl 0x8000000000261648`. (The size!=0 path at `0xaa9c` copies
+  the param block in, then falls into this same `0xaa68` selector emit.)
+
+So r31 is the only carrier of the selector, used only by the dispatch compares and the `0xaa68/0xaa78`
+emit. **Rewriting r31 `0x8204 → 0x8202` any time after `0xa944` and before `0xaa68`** makes the
+request reach the SM as selector 2 with op high byte `0x82` unchanged, and the dispatch still matches
+(`0x8202` is itself a valid op → `beq 0xaa5c`). Size (r30) is left untouched (`0x40` is ≤ `0x600` and
+tolerated, §0).
 
 ### 1.3 The injection (trampoline, same proven mechanism as round-7 §4)
 
-A `poke.lv2` code injection: replace the handler's first instruction with a branch to a scratch
-trampoline in free LV2 text (peek-verify zero first, as `tools/patch_cobra_netemu_disc.py` does),
-trampoline logic:
+Hook the single instruction at **`0xa944`** (`or r31,r3,r3`, word `0x7c7f1b78`): replace it with a
+branch to a scratch trampoline in free LV2 text (peek-verify the region is zero first, as
+`tools/patch_cobra_netemu_disc.py` does), trampoline at address `T`:
 
 ```
-; r3 = op (16-bit). Flip only 0x8204 -> 0x8202.
-lis   r11,0x8204 ; ori skipped (0x8204 fits) -> use: li r11,0 ; oris/ori as needed
-cmplwi r3,0x8204         ; (materialize 0x8204 in a temp if cmplwi imm range insufficient)
-bne   <skip>
-li    r3,2 ; oris r3,r3,0x8200  -> r3 = 0x8202   ; (or: rlwinm to set low byte = 2)
-<skip>:
-<displaced original instruction>
-b     <handler_entry+4>
+T+0x00:  7c7f1b78   or    r31,r3,r3      ; displaced original (0xa944)
+T+0x04:  38000000   li    r0,0
+T+0x08:  60008204   ori   r0,r0,0x8204   ; r0 = 0x8204
+T+0x0C:  7fbf0000   cmpd  cr7,r31,r0
+T+0x10:  409e0008   bne   cr7,T+0x18     ; not 0x8204 -> no change (fail-open)
+T+0x14:  3be0fffe   addi  r31,r0,-2      ; r31 = 0x8204 - 2 = 0x8202
+T+0x18:  48......   b     0x8000000000a948   ; back to handler+0x20 (the instr after 0xa944)
 ```
-Finalize with `dcbf 0,rX ; sync ; icbi 0,rX ; isync` over the patched words (cache coherency, as
-round-7 §4's trampoline). Exact encodings to be generated and decode-verified (as
-`scratch/round7_p3_trampoline.py` did) once the handler entry VA from §1.2 is known. Every store
-target is inside LV2 kernel text = RW (§2 audit).
+Hook word at `0xa944`: `b T` = `0x48000000 | ((T-0xa944) & 0x03fffffc)`. The back-branch at `T+0x18`:
+`0x48000000 | ((0xa948-(T+0x18)) & 0x03fffffc)` (both within ±32 MiB of a Cobra-region `T`). Every op
+other than `0x8204` falls through bit-identically = fail-open. Finalize with
+`dcbf 0,rX; sync; icbi 0,rX; isync` over the two patched locations (as round-7 §4). `[INF]` pick `T`
+in the proven-RW Cobra stage2 scratch — default `T = 0x0053BD00` (the block round-7 §4 reserved),
+**peek-verify zero first**.
 
-Revert: restore the original first instruction word; zero the trampoline. Or reboot (pokes vanish).
+Concrete pokes for `T = 0x0053BD00` (`[P-int]` branch words computed + offsets checked this session):
+```
+# trampoline (verify 0x53BD00..0x53BD1B reads zero first):
+poke.lv2?53bd00=7c7f1b7838000000     # or r31,r3,r3 ; li r0,0
+poke.lv2?53bd08=600082047fbf0000     # ori r0,r0,0x8204 ; cmpd cr7,r31,r0
+poke.lv2?53bd10=409e00083be0fffe     # bne cr7,+8 ; addi r31,r0,-2  (r31=0x8202)
+poke.lv2?53bd18=4bacec30             # b 0x0000a948  (back to handler+0x20)
+# then the hook word LAST:
+poke.lv2?a944=485313bc               # b 0x0053BD00   (was 7c7f1b78)
+```
+`0x485313bc`: `0xa944 + 0x5313BC = 0x53BD00`. `0x4bacec30`: `0x53BD18 − 0x5313D0 = 0xa948`.
+
+**Pre-poke verify (console, read-only):** `peek.lv2?a944` must read `7c7f1b78`; `peek.lv2?a928` must
+read `7d800026` (the `mfcr r12` prologue). If either mismatches, the kernel moved this boot →
+re-derive before poking.
+
+Revert: restore `0xa944 = 7c7f1b78`; zero the trampoline. Or reboot (pokes vanish).
 
 ---
 
@@ -145,8 +178,8 @@ re-write Cobra's `38a00040` / `60638204`, or reboot.
 
 | mechanism | store targets | RW? | basis |
 |---|---|---|---|
-| A | LV2 kernel text: handler first word + a free LV2-text trampoline region | **RW** | Cobra itself patches LV2 text live at `0x0053xxxx` (`tools/patch_lv2_cobra.py`) and the project pokes `ss_server` text at `0x714690/0x714710/0x714720` (`tools/patch_all_live.py:38-56`) — same LV2 kernel text surface, proven durable `[P-console]` |
-| A | the exact handler/trampoline addresses | audit again once §1.2 pins them — must be inside the proven LV2 text window, never in read-only emulator memory (a store there powers the PS3 off, `docs/NETEMU_KNOWLEDGE.md`) | pending §1.2 |
+| A | hook word at LV2 kernel text `0xa928+0x1c = 0xa944` | **RW** `[INF]`, verify first | LV2 kernel text; webMAN patches kernel text routinely. Lower than the project's proven pokes (`0x165xxx/0x53xxxx/0x714xxx`), so confirm with an identical-value write + read-back before the real poke. Never a store into read-only emulator memory (powers the PS3 off, `docs/NETEMU_KNOWLEDGE.md`) |
+| A | trampoline region `T` (e.g. `0x0053BD00`) | **RW** | Cobra stage2 scratch — Cobra patches `0x0053xxxx` live (`tools/patch_lv2_cobra.py`); peek-verify zero before use |
 | B | VSH process text (2 words at `0xD4E28`/`0xD4E34`) | **RW** (GameOS process code pages, writable via PS3MAPI set_proc_mem) | `local_only/mamba_main.c:439` |
 | — | `poke.lv1` record bytes (§2, phys `0x12B24B`) | **RW** | round-7 §2, `[P-console]` LV1 data window `[0x100000,0x300000)` |
 
@@ -161,8 +194,9 @@ Neither mechanism writes `/dev_flash`. Both are reboot-recoverable.
    left, round-7 §6).
 2. §1 (round-7) — `poke.lv1` locate the `PS2_SW` record; read-back `/local_sys0/ps2emu/ps2_softemu.self` @ `0x12B238`.
 3. §2 (round-7) — `poke.lv1?12b24b=…` repoint image path to `ps2_netemu.self\0`; read-back.
-4. **Selector flip (this doc):** Mechanism A pokes (after §1.2 pins the addr) or Mechanism B PS3MAPI
-   writes; read-back the flipped word(s).
+4. **Selector flip (this doc):** Mechanism A — verify `peek.lv2?a944 == 7c7f1b78` and
+   `peek.lv2?a928 == 7d800026`; peek-verify the trampoline region zero; poke the trampoline words
+   then the `0xa944` hook word; read-back all. (Fallback Mechanism B if the verify mismatches.)
 5. Keep `ss_server1` trio patched, `ss_server3` duo STOCK, bd-setup stubs STOCK (round-7 §3.4, §5.1).
 6. Launch via the XMB disc icon (`scratch/launch_disc_xmb.py`), then
    `python -I tools/run_test.py --attach --keep`. Success = region-0 `first8 != 0x058000339b000000`
@@ -174,9 +208,10 @@ Neither mechanism writes `/dev_flash`. Both are reboot-recoverable.
 
 ## 5. Stop conditions
 
-Unchanged from round-7 §6, plus: if §1.2 cannot pin the LV2 handler entry **and** Mechanism B's
-PS3MAPI transport is not exposed on this console, the selector flip is not reachable with current
-tooling → report and stop (do not poke a mismatched or unproven site). The premise risk (that a
+Unchanged from round-7 §6, plus: Mechanism A is pinned (§1.2), so the only remaining blocker is if
+the §1.3 read-back verify (`peek.lv2?a944`/`?a928`) mismatches on this boot **and** `0xa944` proves
+not live-writable — then fall back to Mechanism B, or if its PS3MAPI transport is also not exposed,
+report and stop (do not poke a mismatched or unproven site). The premise risk (that a
 soft-class construction makes the LV1 load worker run the privileged `0x5004/0x02`) remains the P3
 hypothesis under test.
 
@@ -196,4 +231,7 @@ hypothesis under test.
 | PS3MAPI can write VSH process memory (`set_process_mem`) | P-public | `local_only/mamba_main.c:439-440`; `local_only/webman_debug_mem.h:84-116` |
 | webMAN HTTP exposes only peek/poke.lv1|lv2 (no per-pid process poke) | P-int | `local_only/webman_debug_mem.h:201-320` |
 | LV2 kernel text is live-RW-pokable | P-console | `tools/patch_lv2_cobra.py`; `tools/patch_all_live.py:38-56` |
-| exact LV2 syscall-379 handler entry; VSH pid + process base; PS3MAPI transport on this console | UNK | §1.2, §2 — bounded next derivations |
+| LV2 4.93 syscall table @ `0x363be0` (descriptor-ptr, 1024 entries); sc379 `sys_sm_shutdown` = `0xa928` | P-int (this session) | `scratch/lv2_tbl.py`, `scratch/lv2_sc379.py` |
+| `op` held in r31; selector = op low byte emitted at `0xaa78`→`bl 0x261640`; valid ops converge at `0xaa5c`; flip site `0xa944` | P-int (this session) | `scratch/lv2_dis_smshutdown.py` |
+| `0xa944` is live-RW via poke.lv2 | INF — verify with identical-write read-back first | §3 |
+| VSH pid + process base; PS3MAPI transport on this console (Mech B only) | UNK | §2 — needed only if A's read-back verify fails |

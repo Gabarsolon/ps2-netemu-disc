@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-04",
-  "note": "round-8 step-3 rework: VSH +0x900000 mapping disproven (VSH=GameOS process mem, not poke.lv2); selector flip relocated to LV2 sys_sm_shutdown syscall-379 op-flip (Mech A) or PS3MAPI VSH process write (Mech B); size 0x40 + param fix-up proven non-obstacles",
+  "note": "round-8 Mech A PINNED: 4.93 sys_sm_shutdown=0xa928 (syscall table 0x363be0 entry 379); op in r31, selector=low byte at 0xaa78; flip 0x8204->0x8202 via trampoline hook at 0xa944 (T=0x53BD00), branch words verified",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
