@@ -305,3 +305,25 @@ that checks the PS2 emu type / LPAR and auths-or-skips the drive; find the pokea
 instruction; poke it live at XMB (transition-live, no revert) + launch + check READ(10)
 for CD001. Tools: scratch/gh_lv1.py (raw PowerPC:BE:64 base 0). bl-caller search:
 python scan for (w>>26)==18 & link.
+
+## HV RE tooling note + data memory map (2026-12-20)
+
+Full pyghidra auto-analysis of lv1_full_16m.bin (raw PowerPC:BE:64, base 0, -Xmx8G) =
+6971 functions in 89s. CODE is identity-mapped (vaddr=phys=dump offset; bl targets and
+prologue scans resolve). DATA is NOT: the SLL log/property strings live at phys 0x80000+
+in the dump but the code references them at vaddr 0x670000+ -> **data vaddr = phys +
+0x5F0000** (verified: DAT_00670670->phys 0x80670 string "lpar auth id error";
+DAT_006d6e18->phys 0xe6e18; DAT_007177xx->phys 0x1277xx). So in a base-0 load, data refs
+(e.g. the "drive setup for ps2 failed" string at vaddr 0x6706a0) point to garbage and
+pyghidra creates NO xref -> can't auto-trace the config-driven SLL auth decision.
+
+NEXT (enabling step): build a vaddr-correct Ghidra image with two blocks -- data at vaddr
+0x670000 from dump bytes [0x80000:0x130000], code at vaddr 0xcf0000 from [0xcf0000:
+0xf80000] (non-overlapping). Analyze -> xrefs to 0x6706a0 resolve -> decompile the PS2-
+drive-auth orchestrator (the fn logging "drive setup for ps2 failed" after "SLL:try drive
+auth") -> find the per-emu-type (HW/GX vs SW) auth branch -> the pokeable instruction.
+Then poke live at XMB (transition-live, no revert) + launch + check READ(10) for CD001.
+
+Dispatcher thread entries (category orchestrators f13584/f13694/f146d4 set DAT_007177f0=
+0xb/0xa/3 and spawn via func_0x0140ce48): entry OPD DAT_006d6e18@phys 0xe6e18 -> func
+0x35f040. Determine which category is the storage/disc-auth one.

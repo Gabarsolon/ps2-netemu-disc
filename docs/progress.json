@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-20",
-  "note": "HV SLL drive-auth subsystem MAPPED at phys ~0xf13000 (FUN_00f146d4 init -> f132f4 property reader -> f01dd8 try-drive-auth logger; 3 orchestrators; handlers f00848/f03cf4/f035b4 + dispatcher DAT_006d6e18). Per-LPAR auth decision is in the handlers/dispatcher, not yet pinned. Next: full auto-analysis to trace it + find the pokeable PS2-emu-type auth branch",
+  "note": "HV SLL drive-auth: full LV1 auto-analysis done (6971 fns, 89s). Code identity-mapped; DATA vaddr=phys+0x5F0000 (strings at phys 0x80000 referenced as vaddr 0x670000) -> need a vaddr-correct 2-block Ghidra image to auto-trace the config-driven auth decision. Next: build that map, decompile the PS2-drive-auth orchestrator, find the per-emu-type pokeable auth branch",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
