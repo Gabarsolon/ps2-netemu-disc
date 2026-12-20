@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. drive-auth re-examined: both Cobra auth-keep sigs (0x165b54+0x165cd0, li r3,0x29) applied to a netemu launch = placeholder/status5 (patch E was sig-A only; full recipe also negative). LV1 auth-poke approach CLOSED. Placeholder decodes as stale INQUIRY (READ(10) completes, 0 sector bytes). Next: test full drive bring-up (spin-up/TUR) in the probe_
+_Last update: 2026-12-20. v13b spin-up test NEGATIVE: START STOP UNIT before READ(10) -&gt; still placeholder 0x058000339b, read_status 0. Drive readiness RULED OUT; the wall is conclusively the ss_server1 SPU disc-auth (READ(10) completes, 0 bytes, media withheld from the unauthed netemu LPAR). Next micro-diagnostic: READ CAPACITY to confirm media presence vs auth-gate_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
