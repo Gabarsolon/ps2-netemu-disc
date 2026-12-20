@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-20",
-  "note": "v13b spin-up test NEGATIVE: START STOP UNIT before READ(10) -> still placeholder 0x058000339b, read_status 0. Drive readiness RULED OUT; the wall is conclusively the ss_server1 SPU disc-auth (READ(10) completes, 0 bytes, media withheld from the unauthed netemu LPAR). Next micro-diagnostic: READ CAPACITY to confirm media presence vs auth-gate",
+  "note": "v13c 0x5004/0x5A cache-read console test = status 5 (same as 0x29/0x46). KEY: 0x5A does NOT open the drive yet still status 5 -> the rejection is at the SS-request/auth-id transport level, NOT drive-interface-open. netemu LPAR has no authorized 0x5004 channel to ss_server1. Next software lever = find the auth-id (laid/paid) ss_server1 accepts for 0x5004",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

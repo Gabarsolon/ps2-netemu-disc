@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. v13b spin-up test NEGATIVE: START STOP UNIT before READ(10) -&gt; still placeholder 0x058000339b, read_status 0. Drive readiness RULED OUT; the wall is conclusively the ss_server1 SPU disc-auth (READ(10) completes, 0 bytes, media withheld from the unauthed netemu LPAR). Next micro-diagnostic: READ CAPACITY to confirm media presence vs auth-gate_
+_Last update: 2026-12-20. v13c 0x5004/0x5A cache-read console test = status 5 (same as 0x29/0x46). KEY: 0x5A does NOT open the drive yet still status 5 -&gt; the rejection is at the SS-request/auth-id transport level, NOT drive-interface-open. netemu LPAR has no authorized 0x5004 channel to ss_server1. Next software lever = find the auth-id (laid/paid) ss_server1 accepts for 0x5004_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
