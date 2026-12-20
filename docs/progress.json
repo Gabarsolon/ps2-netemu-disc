@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-20",
-  "note": "ss_server1 gate hunt: 0x5004 status-5 is PRE-handler (handler patch no effect); is_valid_access ruled out; ss_server1 loads non-contiguously (0x8000xxxx@0xf4000, 0x8001xxxx@0x6f4000). Next: trace the SS reception LAID authority check",
+  "note": "ss_server1 gate hunt exhausted the service+init paths; gate is in the SS-framework message-thread/transport LAID authority (not the 0x5004 service code). Open: crypto-bound-vs-comparison + revert-survival. Next: pin the framework receive loop OR test LV1-hvcall-poke survival into the PS2 session",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

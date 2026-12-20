@@ -168,3 +168,30 @@ ss_server1 0x80000348; the services are globals c000ccd8..c000ce38). The manager
 method (sibling vtable slot) does the authority check before calling the service. Next:
 find the manager's process/dispatch method + its LAID check, patch to accept the guest
 LAID. The manager is still in pokeable ss_server1 (0x80000348 is ss_server1 code).
+
+## Gate hunt pt4: exhausted ss_server1 service+init paths
+
+Traced entry 0x8000002c -> FUN_80040abc -> FUN_800000fc (ss_init notify_ready) ->
+FUN_8000007c (registers service groups FUN_8000b234/b168/b078/ae1c/95c4, FUN_8002e9a8/
+e110). The message-receive loop + caller-LAID authority check run in an SS-framework
+thread (0x8003xxxx/0x8004xxxx generic framework) not yet pinned. The 0x5004 service code
+(handler, vtable methods, marshalling, manager register) contains NO status-5 authority
+gate.
+
+Prior RE (docs/SPU_AUTH_WALL.md:351) flags guest 0x5004/0x46 status 5 as the result of
+the guest's LAID being REWRITTEN to its (unauthorized) partition id. Two possibilities,
+unresolved:
+1. Simple LAID gate in the framework thread/transport -> patchable (if the poke survives
+   into the guest PS2 session, still unresolved) -> find it, NOP/accept guest LAID.
+2. The auth is cryptographically bound to the LAID (drive key per-partition) -> status 5
+   is a genuine crypto reject, no comparison-patch forges it. (The 0x46 HANDLER returns
+   0x19/3/10 never 5, so the 5 is pre-handler, favoring (1) -- but the handler's own
+   drive-auth FUN_8001f0e4 (0x4b cmd) may still fail on the guest LAID downstream.)
+
+NEXT (one focused dive each): (a) pin the SS-framework thread receive loop + LAID check
+(decompile the 0x8003e2xx notify/dispatch + the thread that reads the VUART mailbox);
+(b) resolve revert by patching an LV1 hvcall handler the guest's PS2-session read-path
+uses (245/248/170) to a marker and checking the guest snapshot -- the ONLY way to test
+whether an LV1 poke survives into the PS2 session, since every ss_server1 service-code
+poke is post-gate (guest never reaches it). Heavy multi-function trace -> candidate for
+Codex per the project workflow.
