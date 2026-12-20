@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-04. round-8 Mech A PINNED: 4.93 sys_sm_shutdown=0xa928 (syscall table 0x363be0 entry 379); op in r31, selector=low byte at 0xaa78; flip 0x8204-&gt;0x8202 via trampoline hook at 0xa944 (T=0x53BD00), branch words verified_
+_Last update: 2026-12-20. round-8 Mechanism A console test NEGATIVE: selector 0x8204-&gt;0x8202 flip + ps2_netemu.self image black-screens (netemu won't run under the soft/legacy LPAR profile); recovered via AC-cut+servo, stock bad3e45c restored_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
