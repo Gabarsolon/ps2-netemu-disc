@@ -222,3 +222,31 @@ emits status 5 for the netemu partition's 0x5004. If it is a pokeable comparison
 poke survives the launch into the PS2 session, still unproven), patch it to admit the
 netemu LAID. If it is HV-structural/crypto (validates the real partition identity), it is
 the terminal wall and only /dev_flash (hard boundary) could change it.
+
+## Gate hunt pt6 (DEFINITIVE): gate is HV-core, not any SS module
+
+Checked ss_init (the other SS module): its message-header validator FUN_800000c0 (magic
+SCE\0, version 2, category 1, sh version 3) is called by FUN_800003d8 = the SS-server
+EXECUTABLE LOADER (reads/validates each .fself header at boot: "reading executable
+failure", "read %d bytes"). ss_init is the SS loader, NOT a runtime VUART message router.
+
+So after exhaustive RE of BOTH pokeable SS modules (ss_server1 service+framework+init,
+ss_init loader), the runtime 0x5004 caller-authority gate (status 5 for the netemu
+partition, success for GameOS/sysmgr_ss) is in NEITHER. It is the HV VUART->SS
+message-delivery authority in LV1 core (lv1_full_16m.bin, no clean ELF), which admits the
+storage SS service only to the authorized LPAR's HV-assigned LAID. This is the genuine
+SPU/HV enforcement boundary prior sessions concluded; now proven by elimination.
+
+The ss_server1-pokeable breakthrough stays true and useful IF a caller ever gets past the
+HV gate, but it does not bypass it.
+
+REMAINING LEVERS (both hard, Claude-only budget):
+1. HV-core RE of lv1_full_16m.bin: find the VUART/SS message-delivery authority check
+   (maps sender LPAR LAID -> allowed SS categories/services, emits status 5). If a
+   pokeable comparison AND the poke survives the launch into the PS2 session (UNPROVEN;
+   every ss_server1 poke is post-gate so revert was never isolatable), patch to admit the
+   netemu LAID. Risk: it may be HV-structural (validates the real partition identity) ->
+   terminal. Load the dump raw (PowerPC:BE:64, base 0) via scratch/gh_lv1.py; search near
+   the VUART handler / the ss-storage region (0x167xxx).
+2. /dev_flash lv1 modification to ship the patched gate -- HARD SAFETY BOUNDARY (brick,
+   lv1 is signed -> CFW resign), explicit owner OK required.

@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-20",
-  "note": "ss_server1 gate hunt FINAL: 0x5004 status-5 is NOT in ss_server1 code (exhaustively traced). It is the HV VUART/SS transport caller-LAID authority (LV1 core), the likely true enforcement boundary. Breakthrough (ss_server1 pokeable) stays valid but doesn't bypass the transport gate. Next: LV1-core RE of the transport authority check",
+  "note": "DEFINITIVE: 0x5004 caller-authority gate is NOT in any pokeable SS module (ss_server1 + ss_init exhaustively RE'd) -> it is the HV VUART/SS message-delivery authority in LV1 core (the SPU/HV enforcement boundary, proven by elimination). ss_server1-pokeable breakthrough stays valid but doesn't bypass the HV gate. Next: HV-core RE of lv1 dump, or /dev_flash (hard boundary)",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
