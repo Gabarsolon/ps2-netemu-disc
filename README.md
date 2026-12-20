@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. round-8 Mechanism A console test NEGATIVE: selector 0x8204-&gt;0x8202 flip + ps2_netemu.self image black-screens (netemu won't run under the soft/legacy LPAR profile); recovered via AC-cut+servo, stock bad3e45c restored_
+_Last update: 2026-12-20. round-8 v2 (0xaad8 block[2] flip) console-tested: 0xaad8 unreachable on launch (shutdown_copy_params reboots internally); only 0xaa5c is a live hook; LV2 scratch wiped by the launch reboot. v3 = patch Cobra stage2 shutdown_copy_params to convert block on the 0x8202 branch_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

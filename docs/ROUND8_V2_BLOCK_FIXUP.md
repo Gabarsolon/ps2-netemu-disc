@@ -104,7 +104,48 @@ correct recipe to run netemu under the SOFT profile with a netemu-readable block
 make `block[2]==2` AND run the conversion (byte8=3, +0x2A). r31 only needs to be
 0x8204 at shutdown_copy_params so `build_netemu_params` runs.
 
-## NEXT STEP: fail-open diagnostic (low brick risk) BEFORE any v2 flip
+## v2 CONSOLE-TESTED 2026-12-20 — 0xaad8 hook is DEAD for launches
+
+Built v2 (capture r27[0..7]+size to LV2 scratch 0x53be00, then guarded block[2]
+4->2) with 15/15 decode self-tests (`scratch/r8v2_gen.py`, `scratch/r8v2_arm.py`).
+Armed (all readback OK), launched carrier + v13 probe. Two runs:
+
+1. **v2 full (hook + record repoint):** booted normally, auto-returned, snapshot =
+   placeholder (0x058000339b..., same as v10 baseline). Capture scratch 0x53be00
+   read back ZERO.
+2. **v2 detector (hook armed, record left STOCK = absent ps2_softemu.self):** also
+   booted normally, placeholder. If the 0xaad8 guarded flip had fired with
+   block[2]==4, selector 2 would resolve the PS2_SW record -> absent softemu ->
+   black screen. It did not.
+
+**Findings:**
+- **LV2 scratch does NOT survive a PS2 launch.** The launch reboots/reconstructs
+  (LV2 reloaded, all LV2+LV1 pokes reverted to stock afterward — confirmed by
+  peek), so capturing launch-time values in LV2 RAM is useless; they are wiped
+  before read-back. (Snapshot survives only because owned.c writes /dev_hdd0.)
+- **0xaad8 is not on the live launch path** (or block[2] is never 4 there). Cobra's
+  `shutdown_copy_params_patched` ends with `load_ps2emu_stage2(ps2emu_type)` then
+  `return 0` (storage_ext.c:2645-2648); the reboot into the PS2 LPAR happens inside
+  that call chain, so the stock `sys_sm_shutdown` body past the `bl shutdown_copy_params`
+  at 0xaacc (i.e. 0xaad8/0xaae8) is **never reached** for a launch. v1 proved 0xaa5c
+  DOES fire (it black-screened); 0xaad8 does not.
+- Therefore the **only viable live hook is 0xaa5c** (before the kernel block exists,
+  so in-hook block conversion is not possible there), and the v2 "convert-then-flip-
+  block[2]" mechanism is dead.
+
+## v3 DIRECTION: patch Cobra stage2 shutdown_copy_params, not the LV2 body
+
+The real lever is Cobra's `shutdown_copy_params_patched` itself (LV2 stage2 at
+~0x52xxxx, poke.lv2-addressable, proven RW). Make the **0x8202 branch also run
+`build_netemu_params`** (currently only 0x8204 does, storage_ext.c:2559-2563), OR
+equivalently keep param=0x8204 (block converted) while forcing the downstream LPAR
+profile to soft. Then v1's 0xaa5c r31->0x8202 flip would deliver a *converted* block
+to the soft profile. Needs: locate shutdown_copy_params_patched + build_netemu_params
+in the live stage2, byte-level, and the exact 0x8202-branch site. CAVEAT still open
+(AGY_8202 line 413): netemu may not survive the soft LPAR's hardware assumptions
+even with a perfect block.
+
+## (superseded) fail-open diagnostic
 
 We don't know the live `(r31, block[2], size)` at the hook for a webMAN-ISO launch
 (Cobra's VSH ps2tonet patch may change r31, block[2], or both). Design a fail-open
