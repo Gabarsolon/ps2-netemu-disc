@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-20",
-  "note": "HV SLL drive-auth: full LV1 auto-analysis done (6971 fns, 89s). Code identity-mapped; DATA vaddr=phys+0x5F0000 (strings at phys 0x80000 referenced as vaddr 0x670000) -> need a vaddr-correct 2-block Ghidra image to auto-trace the config-driven auth decision. Next: build that map, decompile the PS2-drive-auth orchestrator, find the per-emu-type pokeable auth branch",
+  "note": "HV drive-auth traced ~30 fns: it is CONFIG/PROFILE-driven (FUN_00f02aa0 serializes ps2 drive-setup only when config+0x2c!=0; set for HW/GX, 0 for SW netemu). No pokeable per-emu-type code branch -- the decision is the LPAR profile, which routes back to the closed Mechanism A (non-BC slim hardwired to SW). Only remaining lever = /dev_flash HV-config patch (hard boundary, needs owner OK)",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

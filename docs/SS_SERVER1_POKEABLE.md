@@ -327,3 +327,34 @@ Then poke live at XMB (transition-live, no revert) + launch + check READ(10) for
 Dispatcher thread entries (category orchestrators f13584/f13694/f146d4 set DAT_007177f0=
 0xb/0xa/3 and spawn via func_0x0140ce48): entry OPD DAT_006d6e18@phys 0xe6e18 -> func
 0x35f040. Determine which category is the storage/disc-auth one.
+
+## HV drive-auth = config/profile-driven (traced 2026-12-20), routes to Mechanism A
+
+Traced the HV SLL/PME drive-auth ~30 functions deep (entry 0xf132f4 chain + the PME
+serialization layer 0xf02aa0/0xf020c8/0xf03a30 + 0xf15f08-0xf160c8 per-field serializers).
+Findings:
+- The "SLL:try drive auth" / "drive setup for ps2 failed" strings (vaddr 0x670670/6706a0 =
+  phys 0x80670/806a0) are LOG/FORMAT strings; FUN_00f71ac4/f71c84 are logging/marshal
+  helpers, not repo readers. The code is PME-client ("pme_client::connect") + config
+  serialization, heavily abstracted.
+- The DRIVE-SETUP is gated on a CONFIG STRUCT field: FUN_00f02aa0 serializes the ps2
+  drive-setup (via FUN_00f020c8) ONLY when config `param_4+0x2c != 0`. That struct is
+  built from the LPAR profile; for the HW/GX PS2 emu it is set, for the SW netemu LPAR it
+  is 0 (no drive setup). So the HV only does "drive setup for ps2" for a HW/GX PS2
+  emulator LPAR -- NOT for the SW netemu LPAR (consistent with netemu having no drive
+  support by design, and with Cobra patch_ps2emu_entry skipping SW).
+- There is NO simple pokeable per-emu-type code branch in the SLL to flip; the decision
+  is the LPAR profile/config (set at construction). Forcing the serializer branch is
+  useless (no drive-setup DATA exists for the SW LPAR).
+
+CONCLUSION: the drive-auth is tied to the LPAR being a HW/GX PS2-hardware emulator. On
+this non-BC slim the LPAR is hardwired to SW (netemu) -- the closed round-8 Mechanism A
+(get_ps2emu_type returns PS2EMU_SW, no stage2, profile unchangeable). So the HV drive-auth
+lever routes back to the closed Mechanism A. The ss_server1-pokeable breakthrough stays
+valid but cannot bypass the profile-fixed, HV-config-driven drive-auth.
+
+REMAINING LEVER (hard safety boundary, explicit owner OK required): a /dev_flash
+modification of the HV/LPAR-profile config so the SW netemu LPAR's drive-setup config
+field is populated (drive-auth granted) -- the only persistent way to change what the SW
+profile's config carries. Brick risk; lv1 signed -> CFW resign. This is the reserved
+stop-and-ask boundary per AGENTS.md.
