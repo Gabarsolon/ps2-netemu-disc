@@ -107,3 +107,25 @@ before PS2 mode. Remaining levers:
   0x8001e760 bytes (f821ff717c0802a6fbe100887c7f1b78).
 - (hard boundary) /dev_flash patch of the ss_server1 module so it loads patched -
   BRICK risk, prohibited without explicit owner OK (AGENTS.md).
+
+## Gold-copy ruled out 2026-12-20 -> revert = full LV1 reload from flash
+
+Pulled the full 16 MB LV1 (webMAN dump.ps3?lv1 -> /dev_hdd0/dump_lv1.bin ->
+local_only/lv1_full_16m.bin). A UNIQUE 64-192 byte sig of the executor FUN_8001e760
+(ELF file off 0x2e760) appears EXACTLY ONCE, at phys 0x712760 (the live copy). No RAM
+gold copy exists in LV1. So the PS2-launch revert is a full LV1 reload from flash (not
+a RAM-copy restore) -- matching that EVERY live LV1 poke (A/B, record, ss_server1)
+reverts on launch.
+
+CONSEQUENCE: the located caller-gate in ss_server1 cannot be made live for the guest
+by any XMB poke -- the launch reloads LV1 (gate back to stock) before the guest's
+PS2-mode 0x5004 runs, and there is no post-reload RAM source to patch. Note Cobra's
+OWN LV1 patches (A/B li r3,0x29) also revert on launch, so there is no proven per-
+launch post-reload patch hook to piggyback on either.
+
+Remaining (both out of the live-poke space):
+- Verify whether ANY code re-applies LV1 patches AFTER the per-launch reload (Cobra
+  patch timing); if such a hook exists in poke.lv2-reachable stage2, inject the gate
+  patch there so it lands post-reload. Prior evidence (A/B revert) suggests none.
+- /dev_flash lv1 modification to ship the gate patch in the loaded hypervisor (brick
+  risk; lv1 is signed -> needs CFW resign; HARD BOUNDARY, explicit owner OK required).
