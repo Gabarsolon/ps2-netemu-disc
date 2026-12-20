@@ -250,3 +250,32 @@ REMAINING LEVERS (both hard, Claude-only budget):
    the VUART handler / the ss-storage region (0x167xxx).
 2. /dev_flash lv1 modification to ship the patched gate -- HARD SAFETY BOUNDARY (brick,
    lv1 is signed -> CFW resign), explicit owner OK required.
+
+## HV drive-auth code LOCATED in LV1 dump 2026-12-20 (strongest lever)
+
+Searched the full 16MB LV1 dump for authority strings -> found the HV **SLL (secure
+loader)** region with PS2 drive-auth. Key strings (phys = dump offset):
+- 0x80688 "SLL:try drive auth .."
+- 0x806a0 " drive setup for ps2 failed"
+- 0x80670 " lpar auth id error"
+- 0x80a20 "SLL: setting lpar_auth_id" / 0x809d8 "deleting lpar_auth_id"
+- 0x80810 "SLL: construct vuart in lpar:%d for service" (VUART service-port authority)
+- 0x808a0 "gsboot: load_lv2: lpar_id: %d laid: %d"
+
+Code referencing these clusters DENSELY at **phys 0xf01df4..0xf02128** (try_drive_auth
+0xf01e14, drive_setup_ps2_failed 0xf02128, lpar_auth_id_error 0xf01df4/f01fb4) -- the SLL
+function that assigns the LPAR auth-id, constructs the service VUART, and does the PS2
+drive auth during LPAR setup. Also a cluster at 0xcf65xx. LV1 core is identity-mapped here
+(vaddr=phys; code at 0xf01e00 forms string addr 0x80688 as base+0x688).
+
+WHY THIS IS THE LEVER: this is the ACTUAL HV PS2 drive-auth (not the downstream VUART
+0x5004 symptom), and it runs DURING the GameOS->PS2 transition -- when live LV1 pokes are
+proven active (the 0x46 handler stub aborted the launch from here). So a poke here does
+NOT face the revert-into-session problem. If the SLL auths the drive for GameOS/HW/GX but
+SKIPS/FAILS it for the netemu SW LPAR (cf Cobra patch_ps2emu_entry skipping SW), patching
+that decision to auth for SW = the drive stays authed -> guest reads real sectors.
+
+NEXT: full pyghidra auto-analysis of the LV1 dump (raw PowerPC:BE:64, heavy) to decompile
+the 0xf01e00 SLL drive-auth function properly (window-disasm gives garbage without
+analysis), find the per-LPAR-type auth decision, and the pokeable instruction. Then poke
+it live at XMB + launch (poke is transition-live) and check the guest READ(10) for CD001.

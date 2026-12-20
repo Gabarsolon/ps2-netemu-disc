@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. DEFINITIVE: 0x5004 caller-authority gate is NOT in any pokeable SS module (ss_server1 + ss_init exhaustively RE'd) -&gt; it is the HV VUART/SS message-delivery authority in LV1 core (the SPU/HV enforcement boundary, proven by elimination). ss_server1-pokeable breakthrough stays valid but doesn't bypass the HV gate. Next: HV-core RE of lv1 dump, or /dev_flash (hard boundary)_
+_Last update: 2026-12-20. HV PS2 drive-auth LOCATED in LV1 dump: SLL secure-loader at phys ~0xf01e00 (try drive auth / drive setup for ps2 failed / lpar auth id / construct vuart for service). This is the actual HV drive-auth, runs transition-time (poke-live, no revert). Strongest lever yet. Next: full auto-analysis to decompile + find the per-LPAR auth decision to patch_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
