@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. ss_server1 gate hunt exhausted the service+init paths; gate is in the SS-framework message-thread/transport LAID authority (not the 0x5004 service code). Open: crypto-bound-vs-comparison + revert-survival. Next: pin the framework receive loop OR test LV1-hvcall-poke survival into the PS2 session_
+_Last update: 2026-12-20. ss_server1 gate hunt FINAL: 0x5004 status-5 is NOT in ss_server1 code (exhaustively traced). It is the HV VUART/SS transport caller-LAID authority (LV1 core), the likely true enforcement boundary. Breakthrough (ss_server1 pokeable) stays valid but doesn't bypass the transport gate. Next: LV1-core RE of the transport authority check_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

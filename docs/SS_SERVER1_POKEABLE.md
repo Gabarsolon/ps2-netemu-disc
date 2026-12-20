@@ -195,3 +195,30 @@ uses (245/248/170) to a marker and checking the guest snapshot -- the ONLY way t
 whether an LV1 poke survives into the PS2 session, since every ss_server1 service-code
 poke is post-gate (guest never reaches it). Heavy multi-function trace -> candidate for
 Codex per the project workflow.
+
+## Gate hunt pt5 (final for ss_server1): gate is NOT in ss_server1 -> HV VUART/SS transport
+
+Decompiled ~18 ss_server1 functions covering every 0x5004 path and the whole init:
+entry 0x8000002c -> 80040abc -> 800000fc -> 8000007c -> service-group registrars
+(FUN_8000b234=update_manager init, FUN_8002e110=virtual_trm_manager, etc). None contains
+the status-5 authority gate for the 0x5004 storage/disc-auth service. The 0x5004 service
+code (executor router, 0x46 handler returns never 5, marshalling vtable methods, manager
+register) has no caller-LAID reject.
+
+CONCLUSION: the guest's 0x5004 status-5 reject is set by the HV VUART->SS TRANSPORT (LV1
+core) that validates the caller's LAID/partition authority and delivers the message to the
+ss_server1 storage service ONLY for the authorized (GameOS/sysmgr_ss, HV-proc-9) caller.
+ss_server1 likely never receives the guest's (unauthorized) message. This matches the
+prior "SPU/HV-enforced, no LV1-pokable lever" conclusion -- the transport authority is the
+real boundary, and it validates the HV-assigned LAID (unforgeable from the guest).
+
+The ss_server1-pokeable breakthrough stays TRUE and useful (the auth HANDLER and disc-type
+caches are now reachable IF a caller ever gets past the transport), but it does NOT by
+itself bypass the transport caller-authority gate.
+
+NEXT (hard, LV1-core RE on local_only/lv1_full_16m.bin, no clean ELF): locate the HV
+VUART/SS message-delivery authority check that maps caller LAID -> allowed SS services and
+emits status 5 for the netemu partition's 0x5004. If it is a pokeable comparison (and the
+poke survives the launch into the PS2 session, still unproven), patch it to admit the
+netemu LAID. If it is HV-structural/crypto (validates the real partition identity), it is
+the terminal wall and only /dev_flash (hard boundary) could change it.

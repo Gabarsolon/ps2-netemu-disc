@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-20",
-  "note": "ss_server1 gate hunt exhausted the service+init paths; gate is in the SS-framework message-thread/transport LAID authority (not the 0x5004 service code). Open: crypto-bound-vs-comparison + revert-survival. Next: pin the framework receive loop OR test LV1-hvcall-poke survival into the PS2 session",
+  "note": "ss_server1 gate hunt FINAL: 0x5004 status-5 is NOT in ss_server1 code (exhaustively traced). It is the HV VUART/SS transport caller-LAID authority (LV1 core), the likely true enforcement boundary. Breakthrough (ss_server1 pokeable) stays valid but doesn't bypass the transport gate. Next: LV1-core RE of the transport authority check",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
