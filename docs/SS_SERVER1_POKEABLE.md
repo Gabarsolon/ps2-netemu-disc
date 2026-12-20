@@ -279,3 +279,29 @@ NEXT: full pyghidra auto-analysis of the LV1 dump (raw PowerPC:BE:64, heavy) to 
 the 0xf01e00 SLL drive-auth function properly (window-disasm gives garbage without
 analysis), find the per-LPAR-type auth decision, and the pokeable instruction. Then poke
 it live at XMB + launch (poke is transition-live) and check the guest READ(10) for CD001.
+
+## HV SLL drive-auth subsystem MAPPED (phys ~0xf13000), 2026-12-20
+
+LV1 core is identity-mapped; string base for the SLL log strings is vaddr 0x670000
+(phys 0x80000 copy also present). Traced the SLL (secure loader) drive-auth chain from
+the 16MB dump (manual bl/prologue search; decompiles are interpretable with string base
+0x670000):
+- FUN_00f146d4 (entry f146d4): SLL init-once; reads device props via FUN_00f132f4, sets
+  DAT_007177f0=3, spawns the SLL dispatcher thread (func_0x0140ce48, entry DAT_006d6e18,
+  prio 0x32, stack 0x4000). Guard DAT in_r11+0x7878.
+- FUN_00f132f4 (entry f132f4): reads repo device-properties (FUN_00f71c84 with name
+  strings 0x672220/72278/72280/72290/722a0), dispatches each to a handler:
+  FUN_00f00848, FUN_00f01dd8, FUN_00f03cf4, FUN_00f035b4.
+- FUN_00f01dd8: logs 0x670670 "lpar auth id error" + 0x670688 "SLL:try drive auth".
+- 3 callers of FUN_00f132f4: f13584, f13694, f146d4 (per device type).
+
+The per-LPAR-type PS2 drive-auth DECISION (auth for GameOS/HW/GX, skip/fail for netemu SW
+-- analogous to Cobra patch_ps2emu_entry) is in one of the property handlers (FUN_00f00848
+/ f03cf4 / f035b4) or the dispatcher thread (entry DAT_006d6e18). NOT yet pinned.
+
+NEXT (heavy, needs full pyghidra auto-analysis of the 16MB dump for xrefs + clean
+decompile): trace FUN_00f00848/f03cf4/f035b4 + the dispatcher (DAT_006d6e18) to the branch
+that checks the PS2 emu type / LPAR and auths-or-skips the drive; find the pokeable
+instruction; poke it live at XMB (transition-live, no revert) + launch + check READ(10)
+for CD001. Tools: scratch/gh_lv1.py (raw PowerPC:BE:64 base 0). bl-caller search:
+python scan for (w>>26)==18 & link.

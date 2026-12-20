@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. HV PS2 drive-auth LOCATED in LV1 dump: SLL secure-loader at phys ~0xf01e00 (try drive auth / drive setup for ps2 failed / lpar auth id / construct vuart for service). This is the actual HV drive-auth, runs transition-time (poke-live, no revert). Strongest lever yet. Next: full auto-analysis to decompile + find the per-LPAR auth decision to patch_
+_Last update: 2026-12-20. HV SLL drive-auth subsystem MAPPED at phys ~0xf13000 (FUN_00f146d4 init -&gt; f132f4 property reader -&gt; f01dd8 try-drive-auth logger; 3 orchestrators; handlers f00848/f03cf4/f035b4 + dispatcher DAT_006d6e18). Per-LPAR auth decision is in the handlers/dispatcher, not yet pinned. Next: full auto-analysis to trace it + find the pokeable PS2-emu-type auth branch_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

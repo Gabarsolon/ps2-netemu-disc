@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-20",
-  "note": "HV PS2 drive-auth LOCATED in LV1 dump: SLL secure-loader at phys ~0xf01e00 (try drive auth / drive setup for ps2 failed / lpar auth id / construct vuart for service). This is the actual HV drive-auth, runs transition-time (poke-live, no revert). Strongest lever yet. Next: full auto-analysis to decompile + find the per-LPAR auth decision to patch",
+  "note": "HV SLL drive-auth subsystem MAPPED at phys ~0xf13000 (FUN_00f146d4 init -> f132f4 property reader -> f01dd8 try-drive-auth logger; 3 orchestrators; handlers f00848/f03cf4/f035b4 + dispatcher DAT_006d6e18). Per-LPAR auth decision is in the handlers/dispatcher, not yet pinned. Next: full auto-analysis to trace it + find the pokeable PS2-emu-type auth branch",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
