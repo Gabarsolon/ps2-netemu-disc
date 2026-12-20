@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. ss_server1 gold-copy RULED OUT: unique executor sig appears once (live 0x712760) in the full 16MB LV1 dump -&gt; PS2-launch revert is a full LV1 reload from flash, no pokeable RAM source. Located gate not live-persistable for the guest. Remaining: per-launch post-reload patch hook (likely none; Cobra A/B also revert) or /dev_flash lv1 resign (hard boundary)_
+_Last update: 2026-12-20. ss_server1 gate hunt: 0x5004 status-5 is PRE-handler (handler patch no effect); is_valid_access ruled out; ss_server1 loads non-contiguously (0x8000xxxx@0xf4000, 0x8001xxxx@0x6f4000). Next: trace the SS reception LAID authority check_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

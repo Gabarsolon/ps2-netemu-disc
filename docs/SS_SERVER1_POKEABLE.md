@@ -129,3 +129,25 @@ Remaining (both out of the live-poke space):
   patch there so it lands post-reload. Prior evidence (A/B revert) suggests none.
 - /dev_flash lv1 modification to ship the gate patch in the loaded hypervisor (brick
   risk; lv1 is signed -> needs CFW resign; HARD BOUNDARY, explicit owner OK required).
+
+## Gate hunt 2026-12-20 pt2: pre-handler, candidates ruled out
+
+- Console test: patched the 0x5A handler FUN_80020bc8 entry (phys 0x714bc8 -> li r3,0x77;
+  blr) -> launch SUCCEEDED (0x5A not used by GameOS transition) but the guest's 0x5004/0x5A
+  reply status was UNCHANGED (still 5). So the status-5 reject is set BEFORE ss_server1's
+  per-sub-op handler runs -> patching the handler layer does nothing. The gate is the SS
+  request-reception / authority (LAID) check.
+- Non-contiguous load: ss_server1's 0x8000xxxx text loads at LV1 phys base ~0xf4000
+  (is_valid_access vaddr 0x80007a30 -> phys 0xfba30), while 0x8001xxxx/0x8002xxxx loads at
+  base 0x6f4000 (executor 0x8001e760 -> 0x712760). Mapping is piecewise; resolve each
+  vaddr's phys by sig-searching local_only/lv1_full_16m.bin, not a single linear base.
+- RULED OUT: FUN_80007a30 "update_manager is_valid_access" (returns 0/5/9). Patched its
+  li r3,5 (phys 0xfbb88 -> li r3,0 always-allow); guest 0x5004 status UNCHANGED (still 5),
+  launch fine. It is the firmware-update authority check, not the 0x5004 disc-auth gate.
+
+NEXT: trace the SS message-reception path in ss_server1 (parse VUART ss_hdr, read caller
+LAID at msg+0x28 / PAID +0x30, authority decision -> status 5) and patch THAT check to
+accept the guest LAID. Also still open: definitively whether an ss_server1 poke survives
+into the guest's PS2-mode session (handler-stub broke the GameOS transition, implying the
+poke is live at least through the transition; the pre-handler gate meant the 0x5A/
+is_valid_access tests could not isolate revert-vs-wrong-gate).
