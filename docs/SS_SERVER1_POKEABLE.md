@@ -52,3 +52,38 @@ the gate is the first, now-pokeable, blocker — this reopens the auth attack.
 `scratch/gh_ss1.py` (decompile a function + callers), `scratch/gh_ss1_xref.py`,
 `scratch/gh_ss1_disp.py`. Base-search: sig from ELF offset of a vaddr, grep the
 `lv1_mem_*.bin` dumps.
+
+## Deeper mapping 2026-12-20 (gate is pre-handler)
+
+- 0x5004 service vtable = 0x80058718 (TOC c000e288); vtable+0x48 = 0x80058760 =
+  executor FUN_8001e760 (the "process request" method). Base SS-service ctor
+  FUN_8000057c sets vtable c000ce40 (0x80059cb0), obj[1]=opcode 0x5004, obj[2]=0x5000;
+  FUN_8001c3d4 overrides obj vtable to the 0x5004 one (c000e288). Service-match fn
+  FUN_8003d26c matches opcode obj[1]==0x5004 OR 0x18004 (0x18004 is a 2nd accepted
+  opcode, NOT an error template — earlier guess wrong).
+- 0x46 handler FUN_800207e8 (phys 0x7147e8): FUN_80037b68 (identity) then guards
+  FUN_8001eb68 (cache flag *c000e310, value *c000e318) + FUN_8001eb0c (flag *c000e300,
+  value *c000e308). If a guard returns non-0 (cache set to a disc-type) it SHORT-
+  CIRCUITS; else it runs the drive sequence (FUN_8001ee28 poll + FUN_8001f0e4 cmd,
+  retry 0x14 for 0x46). Handler returns: 0 / 0x19 / 3 / 10 / 9 / 0x1e / 0xb / result
+  of FUN_8001ea40 — **NEVER 5**.
+- Therefore the guest's status 0x0005 is set BEFORE the handler -> it is a framework
+  caller-partition gate, not the handler. Poking the disc-type caches (c000e3xx) to
+  "authed" is MOOT unless the guest reaches the handler.
+
+## NEXT (empirical, uses the poke breakthrough)
+
+Decide gate-location by a live ss_server1 poke + probe launch:
+- Option A (destructive-ish, recoverable): poke handler entry phys 0x7147e8 =
+  `38600042 4e800020` (li r3,0x42; blr). Launch guest probe; if 0x46 reply status
+  becomes 0x42 -> handler DOES run for the guest (status 5 was from the handler/
+  FUN_8001ea40 path -> cache lever viable). If still 5 -> framework gate confirmed,
+  handler never runs. RISK: also changes GameOS's 0x46 during the launch (Cobra auths
+  the carrier) -> launch may abort/hang (recoverable; reboot clears the poke). Also
+  first VERIFY ss_server1 pokes persist across a PS2 launch (LV1 resident module may
+  or may not be reconstructed like the A/B LPAR patches) by poking a harmless byte and
+  peeking after.
+- Then, if framework gate: find it (the fn that calls the service match FUN_8003d26c
+  then the process method and sets status 5 on a caller/laid check). Its callers:
+  0xc0007758 / 0x8001e7ac region. Or the gate is in the upstream SS manager (sig-
+  search lv1_mem_*.bin for its code the same way).
