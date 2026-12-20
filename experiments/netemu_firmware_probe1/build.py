@@ -74,7 +74,7 @@ def build(panic_beacon=False):
     (OUT/'payload_compiler.s').write_text(tm.emit_assembly(m))
     # Assemble the SAME reviewed listing that is linked/executed. Independent
     # emit_object/emit_assembly runs can choose different register allocations.
-    run([Path('E:/tools/ps3dk/ps3-sdk-v0.26.0-windows-x86_64/ppu/bin/powerpc64-ps3-elf-as.exe'),
+    run([Path('D:/tools/ps3dk/ps3-sdk-v0.26.0-windows-x86_64/ppu/bin/powerpc64-ps3-elf-as.exe'),
          '-m64','-mbig','-mppc64',OUT/'payload_compiler.s','-o',OUT/'payload.o'])
     assert struct.unpack_from('>I',(OUT/'payload.o').read_bytes(),48)[0]==2
     linker='''OUTPUT_FORMAT(elf64-powerpc)

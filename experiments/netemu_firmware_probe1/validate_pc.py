@@ -515,7 +515,9 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             q=struct.unpack('>64Q',m.sectors[0]); assert q[23]==0x2000 and q[26]==P+a-E
             assert q[7]==a
             # v11 adds the third VUART request (0x5004/0x46): +1 write, +1 read = 18 HV calls.
-            assert getattr(m,"sc1_calls",0)==18 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
+            # v13b adds one START STOP UNIT run_atapi (1 send_device_command + 1
+            # check_async_status poll) before READ(10) = 20.
+            assert getattr(m,"sc1_calls",0)==20 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
             assert q[42]==1 and q[47:53]==(0x30700d0,0x949cb8,3,0,0,0)
             assert q[62:]==(0,0), tuple(map(hex,q[62:]))
             records=struct.unpack('>64Q',m.sectors[1])

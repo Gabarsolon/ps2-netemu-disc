@@ -306,6 +306,15 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                         dcache_flush(ea2,1);
                         u64 d0=Q(ea2);
                         probe_storage(alloc+0xd40,s0,ares,d0);
+                        /* v13b: drive bring-up before READ(10). START STOP UNIT
+                         * start=1, immed=0 (byte1 bit0 clear) blocks until the
+                         * drive is spun up and ready. Tests whether the stale
+                         * INQUIRY placeholder from READ(10) is a drive-not-ready
+                         * artifact vs the ss_server1 auth wall. CDB 1B 00 00 00 01
+                         * 00; non-data (proto 0). Result discarded; the READ(10)
+                         * data8 below is the signal (CD001 => readiness was it). */
+                        (void)run_atapi(dev,cb,cb_lpar,ea2,lpar2,1,1,
+                            0x1B00000001000000ULL,0,0x0000000C00000000ULL,0);
                         read_status=run_atapi(dev,cb,cb_lpar,ea2,lpar2,2048,16,
                             0x2800000000100000ULL,0x0100000000000000ULL,
                             0x0000000C00000001ULL,0x0000080000000003ULL);

@@ -69,7 +69,7 @@ def main():
         Path('C:/Users/remus/ps3buzz-console/raw_capture_debug11/dependencies/dl/key_vault.cpp')]
     external_hashes={str(p):sha(p) for p in external}
     tool_paths=[Path('C:/Program Files/LLVM/bin')/n for n in ('clang.exe','ld.lld.exe','llvm-objcopy.exe')]
-    tool_paths.append(Path('E:/tools/ps3dk/ps3-sdk-v0.26.0-windows-x86_64/ppu/bin/powerpc64-ps3-elf-as.exe'))
+    tool_paths.append(Path('D:/tools/ps3dk/ps3-sdk-v0.26.0-windows-x86_64/ppu/bin/powerpc64-ps3-elf-as.exe'))
     tool_hashes={str(p):sha(p) for p in tool_paths}
     artifacts={str(p.relative_to(OUT)):sha(p) for p in OUT.iterdir() if p.is_file() and p.suffix in ('.elf','.self','.bin','.ll','.s','.o')}
     history=[dict(jvm=1,status='HARNESS_STOPPED',jvm_done=True,reason='sync CALLOTHER unsupported; JVM closed and process exited1 before next start'),
