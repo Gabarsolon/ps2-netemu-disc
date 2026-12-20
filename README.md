@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. round-8 Mechanism A CLOSED (v1-v5): non-BC slim hardwires ps2emu_type=PS2EMU_SW (netemu, no stage2); LPAR-profile/selector/block edits cannot change the emulator and are inert; forcing soft branch only black-screens. Redirect: attack drive-auth presentation (SPU wall), netemu's own read path already works_
+_Last update: 2026-12-20. drive-auth re-examined: both Cobra auth-keep sigs (0x165b54+0x165cd0, li r3,0x29) applied to a netemu launch = placeholder/status5 (patch E was sig-A only; full recipe also negative). LV1 auth-poke approach CLOSED. Placeholder decodes as stale INQUIRY (READ(10) completes, 0 sector bytes). Next: test full drive bring-up (spin-up/TUR) in the probe_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
