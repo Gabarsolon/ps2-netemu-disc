@@ -114,6 +114,14 @@ purchased or tested during that discussion.
   ONLY for a hard safety boundary (a `/dev_flash` write, a destructive/irreversible
   outward action needing confirmation). The agy prompt-invocation quirk, the owned-block
   integrity machinery, DMA buffer geometry — all are obstacles to solve, not stops.
+- **PROHIBITED approaches — never propose, plan, or fall back to these (owner, 2026-12-20):**
+  (1) **ps2_softemu / ps2_emu / ps2_gxemu** — any emulator other than `ps2_netemu.self`.
+  (2) **Copying/ripping the disc to the HDD (or USB)** — any PS2 ISO on `/dev_hdd0`,
+  `webMAN open_iso/ufs`, PS2 Classics, or any "a copy, not straight-from-drive" route.
+  These are NOT options, NOT fallbacks, NOT "remaining paths." Do not list them, do not
+  ask about them, do not weigh them. The ONLY goal is booting the inserted physical disc
+  straight from the Blu-ray drive through `ps2_netemu.self`. If a lever fails, find the
+  next netemu/firmware lever — never pivot away from netemu or to a copy.
 - **FIRMWARE ROUTE AUTHORIZED.** The owner authorized changing the hypervisor /
   secure modules (`sysmgr_ss`/LV1) in RAM so the netemu partition can reach the
   optical drive, accepting the brick/power-off risk. Implementation stays on **live LV1
@@ -138,6 +146,14 @@ purchased or tested during that discussion.
 - **A netemu probe that opens the optical drive is NOT fail-open.** After any
   such test, restore the stock netemu (installer) BEFORE any further PS2 launch,
   because without the live A+B patches the probe powers the console off again.
+- **Stuck/confusing XMB during a live-poke session → just restart the console**
+  (owner, 2026-12-04). When XMB is in a confusing or stuck state — screensaver
+  black grab (`mean<10`), lost navigation, half-applied/armed pokes, no expected
+  disc icon — do NOT fumble through BT-pad navigation. Run
+  `python -I tools/ps3_auto.py restart` (webMAN `/restart.ps3`, waits for XMB,
+  falls back to servo/plug recover if webMAN is unresponsive). A reboot clears
+  ALL live LV1/LV2 RAM pokes (record repoint, Mechanism A hook) and returns
+  clean stock, so re-apply pokes from scratch after it comes back.
 - **Liveness detection:** use webMAN **HTTP** (`http://192.168.0.169/`) plus the
   Tapo plug wattage to tell console state — NOT FTP (FTP gave false "no return"
   and caused a needless plug cycle of a live console). A healthy PS2 run makes

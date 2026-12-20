@@ -84,9 +84,8 @@ Need: sysmgr_ss LPAR-profile selection from the block (P0I / sysmgr asm) +
 confirmation the soft profile owns the drive. Only then is a v2 console shot worth
 the brick-cycle.
 
-Fallback if v2 also black-screens: netemu cannot run as a disc-reading guest under
-any profile -> the straight-from-drive goal needs a real softemu (absent from 4.93)
-or the proven HDD-rip copy.
+If v2 also black-screens: find the next netemu/firmware lever. softemu and any
+HDD/USB copy are PROHIBITED (AGENTS.md, owner 2026-12-20) — never a fallback.
 
 ## CRITICAL REFINEMENT (P0I §3.1, PROVEN 4.93): profile = block byte 2, not r31
 
