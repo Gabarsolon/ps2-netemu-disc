@@ -151,3 +151,20 @@ accept the guest LAID. Also still open: definitively whether an ss_server1 poke 
 into the guest's PS2-mode session (handler-stub broke the GameOS transition, implying the
 poke is live at least through the transition; the pre-handler gate meant the 0x5A/
 is_valid_access tests could not isolate revert-vs-wrong-gate).
+
+## Gate hunt pt3: not in ss_server1 service layer -> SS manager dispatch
+
+Exhausted ss_server1's 0x5004 service code without finding the status-5 authority gate:
+- 0x5004 vtable (0x80058718) methods +0x00..+0x30 (FUN_8001cdb8/c690/cd54/cce8/c66c) are
+  request/reply MARSHALLING helpers (copy fields, match opcode via FUN_8003d26c) - no LAID
+  authority decision.
+- shared base slots +0x38/+0x40 (FUN_8003d14c/d180) just forward to vtable method +0x30.
+- +0x48 = executor (router), 0x46 handler returns never 5.
+- No SS-specific authority string exists (only update_manager::is_valid_access, ruled out).
+
+Conclusion: the caller-LAID authority check that emits status 5 is in the SS MANAGER /
+dispatch that looks up the service by opcode and calls it (the manager register method is
+ss_server1 0x80000348; the services are globals c000ccd8..c000ce38). The manager's PROCESS
+method (sibling vtable slot) does the authority check before calling the service. Next:
+find the manager's process/dispatch method + its LAID check, patch to accept the guest
+LAID. The manager is still in pokeable ss_server1 (0x80000348 is ss_server1 code).
