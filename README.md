@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. BREAKTHROUGH: ss_server1 (PS2-disc drive-auth) is LV1-resident PPC code, poke.lv1-reachable (phys base 0x6f4000), NOT isolated SPU. The caller-partition gate (GameOS=0x5A success vs netemu=status5) is in a pokeable dispatcher. Reopens the auth attack. Next: pin + patch the gate_
+_Last update: 2026-12-20. ss_server1 confirmed LV1-pokeable (gate located in pokeable code) BUT live pokes REVERT on the PS2 launch (LV1 reconstruction reloads ss_server1 to stock before the guest's PS2-mode request). 0x46 handler is load-bearing (stub aborted launch). Next: hunt a pokeable gold copy that the reload uses (dump LV1&gt;0x800000), else /dev_flash (hard boundary)_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

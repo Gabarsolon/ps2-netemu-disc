@@ -87,3 +87,23 @@ Decide gate-location by a live ss_server1 poke + probe launch:
   then the process method and sets status 5 on a caller/laid check). Its callers:
   0xc0007758 / 0x8001e7ac region. Or the gate is in the upstream SS manager (sig-
   search lv1_mem_*.bin for its code the same way).
+
+## LIMITATION found 2026-12-20: ss_server1 pokes REVERT on a PS2 launch
+
+Console-tested: (1) stubbing the 0x46 handler entry (phys 0x7147e8 -> li r3,0x42;blr)
+ABORTED the launch (probe NO NEW RUN) -> 0x46 is load-bearing on the GameOS launch
+path (Cobra auths during the transition). (2) a HARMLESS data poke (log string 'd'->'D'
+at phys 0x742005) let the launch SUCCEED (probe ran) but was REVERTED to stock after.
+So ss_server1 LV1 pokes do NOT survive the GameOS->PS2 transition: the LV1
+reconstruction/reload restores ss_server1 (code AND data) to stock BEFORE the guest's
+PS2-mode 0x5004 request runs. A live XMB poke therefore cannot reach the guest.
+
+Consequence: the caller-gate is in pokeable code, but patching it at XMB is reverted
+before PS2 mode. Remaining levers:
+- (software, untried) find WHERE the reconstruction reloads ss_server1 from. If a
+  pristine RAM "gold" copy exists (pokeable), patch it too so the reload installs the
+  patched version. Need LV1 dumps beyond 0x800000 (only 0x100000-0x800000 captured;
+  live copy base 0x6f4000). Sig-search a wider peek.lv1 range for a 2nd copy of the
+  0x8001e760 bytes (f821ff717c0802a6fbe100887c7f1b78).
+- (hard boundary) /dev_flash patch of the ss_server1 module so it loads patched -
+  BRICK risk, prohibited without explicit owner OK (AGENTS.md).
