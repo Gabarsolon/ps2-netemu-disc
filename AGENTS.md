@@ -43,7 +43,7 @@ Nothing for this goal is built yet. Everything about the disc path is a hypothes
 - Any store into the emulator's read-only memory powers the PS3 off. See the memory rules in `docs/NETEMU_KNOWLEDGE.md`; keep every write inside proven RW ranges and audit store targets on the PC before shipping a build.
 - Never modify the user's original ISOs/zips or discs' dumps. Patched copies only. Do not distribute game data or discs' contents.
 - Sony-derived files (`ps2_netemu.self`, ELF dumps, `stock.elf`, decrypted binaries) never go into git or any public place by default. Keep them in `local_only/` (gitignored). Publishing a patched Sony file is the owner's explicit decision per release.
-- Never kill or stop any process you did not start (agy, codex, claude). Ask the user to close windows. Never bring a window to the foreground, simulate keyboard or mouse input, or take desktop screenshots. Do not launch games or PCSX2 unless asked.
+- Never kill or stop any process you did not start. Ask the user to close windows. Never bring a window to the foreground, simulate keyboard or mouse input, or take desktop screenshots. Do not launch games or PCSX2 unless asked.
 - Confirm before anything outward-facing or hard to reverse: git push, tags, releases, deleting files you did not create.
 
 ## How we work (preferences learned)
@@ -51,7 +51,7 @@ Nothing for this goal is built yet. Everything about the disc path is a hypothes
 - **Update the README progress after every iteration.** After each probe/iteration, edit `docs/progress.json` (stage `done` percents + a one-line `note`) and run `python -I tools/update_progress.py --note "<what changed>" [--set "<stage prefix>=<percent>"]`. It regenerates `docs/progress.svg` and rewrites the README progress block between `<!-- progress:start -->`/`<!-- progress:end -->` (the progress bar image AND the stage table). Then commit and push. See [[readme-progress-bar-update]].
 - **Test once, then hand over.** Run one basic automated pass, then give the user a short exact test (steps, what to read, what to send). No repeated launches or polish runs.
 - **Research proven patterns first.** For console/homebrew code, copy what working open-source projects do (PSL1GHT samples, Cobra, webMAN MOD, Linux `ps3rom`, ps3dev wiki, psdevwiki) before inventing anything.
-- **Heavy research and builds go to Codex** (`codex exec`, background, tracked task, no Monitor watchers on it) and web research to **agy** (`agyp gabar -p "<prompt>" --dangerously-skip-permissions --add-dir <dir>` only because the user said to; headless agy auto-denies shell commands otherwise). Rules go in the prompt; check the result at the end. A fresh Codex run knows nothing: the prompt must be self-contained (see `reference/codex_prompt_example.txt`). Codex hits usage limits: save the prompt file, check `codex_*.jsonl` tail for "usage limit" and the retry time, then take over or relaunch.
+- **Do all heavy research, RE and builds inline yourself.** (Codex and agy are no longer available — subscriptions cancelled 2026-12-20. No `codex exec`, no `agyp`.) Use WebSearch/the web-fetch agent for web research and pyghidra for RE, directly.
 - Use **pyghidra** (not capstone) for disassembly/decompilation/emulation; JVM `-Xmx3G`, one job at a time on this machine (or more for batch only when asked).
 - Prefer the dedicated tools over shell where possible; Windows paths with backslashes; Git Bash for POSIX scripts. **Heredoc gotcha:** backslash sequences inside bash heredocs and `python - <<'E'` get collapsed by the tool layer (`\\n` becomes a real newline, `\0` a NUL byte). Put code that contains backslashes into a file with the Write tool and run it. Many source files are CRLF: preserve line endings when patching (read bytes, normalize, write back with the original ending).
 - Short answers. No unrequested walkthroughs. The user types casually and fast; answer the question asked first.
@@ -128,11 +128,9 @@ purchased or tested during that discussion.
   RAM patches** (webMAN `peek.lv1`/`poke.lv1`, reboot-recoverable); still flag
   and stop before any actual `/dev_flash` / `/dev_flash2` write (permanent brick
   risk). See docs/FIRMWARE_ROUTE_PLAN.md.
-- **Codex usage is exhausted until 2026-11-29** — do not launch Codex. Build arms
-  in order: agy (`agyp remus --dangerously-skip-permissions [--add-dir <dir>]`,
-  prompt via stdin; `agyp` is a PowerShell script at
-  `C:\Users\remus\.local\bin\agyp.ps1`), then agy gabar, then Codex when back.
-  Otherwise build inline yourself.
+- **Claude only.** No external agents (Codex, agy, opencode) — all cancelled by the
+  owner 2026-12-20. Do every build, RE and web search inline yourself. Never launch
+  `codex exec`, `agyp`, or any other delegated agent.
 - **Hard-freeze / power-off recovery loop (UPDATED 2026-11-25, now unattended):**
   follow docs/AUTOMATION.md. On evidence of power-off or freeze run
   `python tools/ps3_auto.py recover` (30 s AC cut; `/dev_hdd0/autoexec.bat`
