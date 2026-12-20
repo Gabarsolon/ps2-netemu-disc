@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. round-8 v2 (0xaad8 block[2] flip) console-tested: 0xaad8 unreachable on launch (shutdown_copy_params reboots internally); only 0xaa5c is a live hook; LV2 scratch wiped by the launch reboot. v3 = patch Cobra stage2 shutdown_copy_params to convert block on the 0x8202 branch_
+_Last update: 2026-12-20. round-8 v3 (block[2]=2 at stage2 conversion 0x530930) console-NEGATIVE: block[2] of argp is NOT the live LPAR selector (detector did not black-screen); param only gates conversion. Next: trace true selector source in sysmgr op 0x82_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

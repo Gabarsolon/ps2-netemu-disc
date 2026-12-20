@@ -158,3 +158,37 @@ Then launch the carrier normally, quit to XMB (pokes persist until reboot),
 `peek.lv2?53be00` to read the captured values. From those, design v2 exactly
 (which of block[2]/r31 to flip, and the block fix-up), then one console shot.
 
+
+## v3 CONSOLE-TESTED 2026-12-20 — block[2] is NOT the live selector
+
+pyghidra disasm of live stage2.cex (base 0x520000) pinned the inlined conversion
+in Cobra's shutdown_copy_params 0x8204 branch: net[8]=3 at 0x530930
+(`stb r25,0x8(r30)`, r30=argp), "--COBRA--" to net+9, memcpy(net+0x2A, soft+0x118,6);
+r30=argp until 0x5309d4. param(r31) is dead after the 0x8202/0x8204 branches
+(overwritten at 0x530c44); both branches converge at 0x530c40.
+
+v3 = hook 0x530930 (keep displaced `stb r25,8(r30)`), then `li r0,2; stb r0,2(r30)`
+(block[2]=2), b 0x530934. Self-tests 15/15; live 0x530930/0x530934 matched.
+Launched twice (with record repoint; and detector with record left STOCK=absent
+softemu). BOTH booted normally + placeholder. The detector did NOT black-screen,
+so forcing block[2]=2 did NOT redirect to selector 2 / PS2_SW -> **block[2] of the
+shutdown_copy_params argp block (r30/r27) is NOT the LPAR-profile selector sysmgr
+reads.**
+
+Combined map after 5 launches this session:
+- v1 (0xaa5c flip r31 0x8204->0x8202): BLACK SCREEN = native profile + UN-converted
+  block (0x8202 branch skips conversion). So param only gates conversion.
+- v2 (0xaad8 block[2] flip) + v3 (0x530930 block[2]=2): inert -> block[2] not the
+  selector. (v2's earlier "0xaad8 unreachable" is NOT proven -- the detector would
+  stay quiet anyway since block[2] is inert.)
+
+## v4 DIRECTION: find the TRUE profile selector source
+
+The LPAR profile (PS2_NE vs PS2_SW) is not param and not block[2](argp). It is read
+by sysmgr op 0x82 at 0x8001bf88 (`lbz r0,0x2(rX)`; P0I 3.1) from SOME block -- but
+that block is not r27/argp[2]. Trace: LV2 0xaae8 SM-request (r3=r29 SM ctx, r5=r27
+block, r6=r30 size) -> sysmgr op 0x82 -> what memory does 0x8001bf88's rX point at,
+and where does its byte 2 come from relative to the launch. Then poke THAT.
+Possible the selector lives in r29's SM context or a sysmgr-internal copy, or is a
+different offset than argp+2. Needs sysmgr_80000000.asm + LV1 trace.
+Caveat unchanged (AGY_8202 line 413): netemu may not survive the soft LPAR anyway.
