@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-20",
-  "note": "round-8 v3 (block[2]=2 at stage2 conversion 0x530930) console-NEGATIVE: block[2] of argp is NOT the live LPAR selector (detector did not black-screen); param only gates conversion. Next: trace true selector source in sysmgr op 0x82",
+  "note": "round-8 Mechanism A CLOSED (v1-v5): non-BC slim hardwires ps2emu_type=PS2EMU_SW (netemu, no stage2); LPAR-profile/selector/block edits cannot change the emulator and are inert; forcing soft branch only black-screens. Redirect: attack drive-auth presentation (SPU wall), netemu's own read path already works",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

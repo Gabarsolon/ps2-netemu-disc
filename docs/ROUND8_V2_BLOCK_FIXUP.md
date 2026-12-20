@@ -192,3 +192,36 @@ and where does its byte 2 come from relative to the launch. Then poke THAT.
 Possible the selector lives in r29's SM context or a sysmgr-internal copy, or is a
 different offset than argp+2. Needs sysmgr_80000000.asm + LV1 trace.
 Caveat unchanged (AGY_8202 line 413): netemu may not survive the soft LPAR anyway.
+
+## v4/v5 + STRUCTURAL CONCLUSION 2026-12-20 — Mechanism A is a dead end
+
+Corrected after the 0x530930 marker test (net[8]=0 -> still booted = hook never
+ran): the carrier launches NPDRM-style (argp[12]!=0 -> stage2 0x53089c bne 0x530b74),
+so the 0x8204 conversion (and v2/v3 hooks) never execute. v5 moved the block[2]=2
+poke to the live NPDRM path at 0x530b74 (r30=argp, confirmed via 0x530890 lbz
+argp[12]). Self-tests OK, armed+readback OK. Two launches (repoint; detector with
+stock record=absent softemu) BOTH booted normally + placeholder; detector did NOT
+black-screen -> editing argp[2] does NOT change the profile (the SM packet sysmgr
+reads at 0x8001bf88 is not argp+2).
+
+STRUCTURAL ROOT (cobra_storage_ext.c:2414-2492):
+- get_ps2emu_type(): EE bit (config[6]&1) -> PS2EMU_HW; GS bit (config[0]&0x20) ->
+  PS2EMU_GX; else PS2EMU_SW. A non-BC slim has neither -> ALWAYS PS2EMU_SW.
+- load_ps2emu_stage2(emu_type): `if (emu_type > PS2EMU_GX) return;` -> PS2EMU_SW
+  loads NO stage2. netemu is the only emulator this hardware runs.
+
+So the LPAR profile cannot change which emulator loads (always netemu), every
+selector/block edit is inert, and forcing the soft branch only yields v1's black
+screen (unconverted block) or placeholder. **Round-8 Mechanism A (run netemu under
+a different/soft LPAR profile to inherit the drive) is CLOSED on this hardware.**
+
+## Redirected direction (netemu-only, no copy — per owner)
+
+The remaining netemu lever is NOT the LPAR profile. netemu's OWN read path (open/
+DMA/ATAPI) is PROVEN working; it returns the 0x058000339b placeholder because the
+BD drive withholds authed PS2 sectors until Sony drive-auth completes for the
+session (ss_server1 SPU wall, 0x5004/0x29 -> status 5). The only way to make the
+inserted disc play straight from the drive via netemu is to make the drive present
+TDU as an AUTHENTICATED PS2 disc to the netemu partition. That is the SPU auth wall
+([[disc-auth-is-secure-spu-wall]]); next work = attack drive-auth presentation, not
+the LPAR profile.

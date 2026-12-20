@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. round-8 v3 (block[2]=2 at stage2 conversion 0x530930) console-NEGATIVE: block[2] of argp is NOT the live LPAR selector (detector did not black-screen); param only gates conversion. Next: trace true selector source in sysmgr op 0x82_
+_Last update: 2026-12-20. round-8 Mechanism A CLOSED (v1-v5): non-BC slim hardwires ps2emu_type=PS2EMU_SW (netemu, no stage2); LPAR-profile/selector/block edits cannot change the emulator and are inert; forcing soft branch only black-screens. Redirect: attack drive-auth presentation (SPU wall), netemu's own read path already works_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
