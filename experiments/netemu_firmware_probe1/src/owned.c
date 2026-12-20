@@ -282,7 +282,13 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * the -6 is a missing setup step or a partition device
                          * grant. sr[] lands in the snapshot-captured 0xd40 slot. */
                         (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x29,alloc+0xc20);
-                        (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
+                        /* v13c: was 0x5005/0x13 (always 0x16). Now 0x5004/0x5A --
+                         * the status-read sub-op (ss_server1 FUN_80020bc8) that
+                         * reads the CACHED drive/auth disc-type state. If GameOS's
+                         * auth filled the cache and it persists into this LPAR, 0x5A
+                         * returns an authed status (not 0x16/5) and 0x46 below may
+                         * short-circuit to 0. Recorded at 0xc80. */
+                        (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x5A,alloc+0xc80);
                         /* v11: 0x29 (reset+cleankey) left region 0 a placeholder
                          * and 0x5004/0x29 returned status 5. Now issue the real
                          * drive AUTHENTICATE param 0x46 (Authenticate BD Drive)
