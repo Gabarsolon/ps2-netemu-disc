@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-20",
-  "note": "v13c 0x5004/0x5A cache-read console test = status 5 (same as 0x29/0x46). KEY: 0x5A does NOT open the drive yet still status 5 -> the rejection is at the SS-request/auth-id transport level, NOT drive-interface-open. netemu LPAR has no authorized 0x5004 channel to ss_server1. Next software lever = find the auth-id (laid/paid) ss_server1 accepts for 0x5004",
+  "note": "BREAKTHROUGH: ss_server1 (PS2-disc drive-auth) is LV1-resident PPC code, poke.lv1-reachable (phys base 0x6f4000), NOT isolated SPU. The caller-partition gate (GameOS=0x5A success vs netemu=status5) is in a pokeable dispatcher. Reopens the auth attack. Next: pin + patch the gate",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

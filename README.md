@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. v13c 0x5004/0x5A cache-read console test = status 5 (same as 0x29/0x46). KEY: 0x5A does NOT open the drive yet still status 5 -&gt; the rejection is at the SS-request/auth-id transport level, NOT drive-interface-open. netemu LPAR has no authorized 0x5004 channel to ss_server1. Next software lever = find the auth-id (laid/paid) ss_server1 accepts for 0x5004_
+_Last update: 2026-12-20. BREAKTHROUGH: ss_server1 (PS2-disc drive-auth) is LV1-resident PPC code, poke.lv1-reachable (phys base 0x6f4000), NOT isolated SPU. The caller-partition gate (GameOS=0x5A success vs netemu=status5) is in a pokeable dispatcher. Reopens the auth attack. Next: pin + patch the gate_
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
