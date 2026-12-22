@@ -539,3 +539,36 @@ PS2-disc insert (XMB shows the PS2 icon) or only read it as DVD? (b) does the dr
 firmware's auth state survive the LPAR transition, or is it reset? Next: trace the
 GameOS path that calls ss_server1 0x5004 on disc insert, and whether a live poke can
 invoke it / keep its result live into the netemu session.
+
+## RECONCILIATION: Cobra reads the disc; netemu LPAR bus is UNPOWERED (2026-12-22)
+
+Owner objective: replicate COBRA's disc-read. Cobra (storage_ext, GameOS/lv2)
+reads the REAL physical PS2 disc via lv1_stor_wrapper_open(LV1_BDVD_DEV_ID,...,12)
++ lv1_stor_wrapper_read(&var, 0, start, count, 0x2, buf), and fakes the disc type
+(real_disctype/fake_disctype). PROVEN live: /dev_bdvd mounts the inserted PS2 disc
+(SYSTEM.CNF -> BOOT2=cdrom0:\SCES_549.41;1, PAL). It also has a proxy path
+(process_proxy_cmd -> proxy_command_port -> VSH) for cross-context reads.
+
+Why Cobra succeeds and the netemu-LPAR probe fails -- TWO blockers, reconciled:
+ 1. BUS POWER (primary; docs P0I_LV1_493_ANALYSIS): PS2_NE_LPAR (netemu) leaves the
+    optical PCI bus UNPOWERED; PS2_SW_LPAR (softemu) powers it. So in the netemu
+    LPAR the drive cannot transfer sector data -> stale INQUIRY placeholder,
+    regardless of auth. GameOS/Cobra runs with the bus powered.
+ 2. DRIVE-AUTH (secondary): the SEND KEY 0xA3 handshake (see send-key-drive-auth).
+    The drive INQUIRY is "SONY    PS-SYSTEM   308R" -- "PS-SYSTEM" MATCHES Cobra/
+    ss_server1's FW whitelist (phys 0x742270), so the FW check passes; auth is a
+    real step but not the gating hardware limit.
+
+This explains why SEND KEY / READ CAPACITY from the netemu LPAR DISRUPT: the
+optical bus is unpowered, so those commands fault. Cobra's approach works because
+GameOS powers the bus and auths the drive.
+
+REPLICATION OPTIONS (Cobra-faithful, in scope):
+ A. Power the optical PCI bus for the netemu LPAR (what PS2_SW_LPAR does), then run
+    Cobra's exact read (lv1_stor flag 0x2) + SEND KEY auth. Needs the HV bus-power
+    step the SW profile performs -- prior "bus-99+A" probe work is relevant.
+ B. Proxy netemu's disc reads through GameOS/Cobra (process_proxy_cmd style), which
+    already reads the authed+powered drive and returns sectors. No per-LPAR bus
+    power needed; the heavy part is a netemu->GameOS read channel.
+NEXT: pin the bus-power step PS2_SW_LPAR performs that PS2_NE_LPAR skips (docs P0I),
+and whether a live poke / netemu patch can power the optical bus in the netemu LPAR.

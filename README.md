@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-22. v16 console: direct SEND KEY 0xA3 from netemu LPAR disrupts disc-init (no snapshot), like READ CAPACITY/0x5005 -- opcode class, not encoding (v15 used proven data-in). Drive accepts auth only in GameOS/ss_server1 context. Refined lever: GameOS-context auth + persistence across transition._
+_Last update: 2026-12-22. Reconciliation: replicate Cobra. Cobra reads disc in GameOS via lv1_stor on LV1_BDVD_DEV_ID (bus powered + PS-SYSTEM FW auth OK). netemu LPAR (PS2_NE_LPAR) leaves optical PCI bus UNPOWERED (P0I) -&gt; placeholder regardless of auth; PS2_SW_LPAR powers it. Primary blocker = bus power, secondary = SEND KEY auth. Next: pin the bus-power step._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
