@@ -346,7 +346,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert self.get('r5')==(P+self.native_return-E)&~0xfff
                                 assert (self.get('r3'),self.get('r4'))==(4,2) and self.get('r7')==0x2000 and self.get('r8')==0xe000000000000800
                             elif hv==245:
-                                assert self.get('r3')==2 and self.get('r4') in (0,1,2) and (self.get('r6'),self.get('r7'))==(1,4)
+                                assert self.get('r3')==2 and self.get('r4') in (0,1,2) and (self.get('r6'),self.get('r7'))==(1,2)  # v19: Cobra flag 0x2
                             elif hv==248:
                                 # ATAPI send_device_command (7r: INQUIRY/GET CONFIG/READ CAP/
                                 # REQUEST SENSE/READ10 PIO+DMA). Probe picks its own EA/lpar per

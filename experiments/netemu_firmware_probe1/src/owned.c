@@ -336,7 +336,11 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * completion and read the DMA buffer -- does region 0
                          * deliver sector data or complete empty? s0=accept status,
                          * ares=async result (&0xffffff==0 = done), d0=first 8 bytes. */
-                        u64 s0=lv1_storage_read(dev,0,16,1,4,ob_lpar+0x400);
+                        /* v19: replicate COBRA's exact disc read (cobrausb/stor.c
+                         * lv1_stor_wrapper_read): region 0, FLAGS 0x2 (was 4), the
+                         * same lv1_storage_read(245) Cobra uses to read the physical
+                         * PS2 disc in GameOS. The flag is the concrete Cobra difference. */
+                        u64 s0=lv1_storage_read(dev,0,16,1,2,ob_lpar+0x400);
                         u64 ares=~0ULL;
                         for (u32 i=0;i<256;++i){ ares=lv1_get_async_status(dev);
                             if ((ares&0xffffffULL)==0) break; }

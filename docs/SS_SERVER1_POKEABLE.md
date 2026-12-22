@@ -686,3 +686,30 @@ Open discriminator (one probe): is status 5 set from the HV-known caller LPAR id
 auth with laid/paid = 0 or the SW LPAR's ids; if status stays 5 regardless, the gate
 uses the real caller partition and only a PS2_SW_LPAR context (or an HV-core gate
 patch) can pass it.
+
+## DECISIVE (2026-12-22): Cobra does NOT read PS2 disc CONTENT on the slim
+
+v19 replicated Cobra's exact lv1_storage_read (region 0, FLAGS 0x2, cobrausb/stor.c)
+from the netemu LPAR -> STILL placeholder (status 0, async 0, d0=0x058000339b). The
+flag was not the difference.
+
+Then tested Cobra's GameOS read directly via FTP on /dev_bdvd (the inserted PS2 disc
+SCES_549.41):
+ - SYSTEM.CNF (54 bytes): reads OK.
+ - PRLTEXT.PAK (27KB): FAILS exit 78 (EIO). LOADTEXS.PAK (67KB): FAILS. SCES_549.41
+   (3.8MB ELF): FAILS.
+ - Control: 65536-byte file from /dev_hdd0 reads OK via the same FTP -> FTP is fine.
+ - Directory listing + stat of /dev_bdvd work (metadata region readable).
+
+CONCLUSION: Cobra serves /dev_bdvd METADATA (directory, sizes, SYSTEM.CNF) but the
+real CONTENT is withheld (EIO) for all but the tiniest/earliest files. The drive
+delivers the ISO9660 metadata/early sectors without auth but gates the bulk content
+behind the PS2 disc-auth -- which Cobra ALSO cannot perform on the slim (agy_research:
+sys_storage_read ENXIO even after multiMAN "standard CFW mode"). So there is NO
+working Cobra PS2-content read to replicate: Cobra hits the same drive-auth content
+wall. The slim has no path that performs the HW PS2 disc-auth (PHAT ps2_emu/gxemu do;
+netemu is status-5-rejected for the VUART 0x4b auth; Cobra reads only metadata).
+
+NEEDS OWNER REALITY-CHECK: can the disc content actually be read/dumped/played via
+multiMAN/Cobra's own interface (not FTP), or does it also fail? That settles whether
+any working Cobra content-read exists to replicate.
