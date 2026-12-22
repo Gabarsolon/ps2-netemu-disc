@@ -991,3 +991,15 @@ v20 optical-read probe. Result: netemu optical READ(10) data8 = 0x058000339b (pl
 auth status still 0x5. So the drive re-locks on the GameOS->netemu LPAR handoff; the auth is
 per-LPAR and must be re-done, which the netemu LPAR cannot (status 5 transport reject). The
 "auth in GameOS first, inherit in netemu" lever is DEAD. run_authfirst.bin.
+
+## DEFINITIVE: ss_server1 CODE image is reloaded on the transition (live code pokes revert)
+
+Test: poked a cold ss_server1 code byte phys 0x714710 (disc-type check, 0x5005 handler, not
+run during a netemu session since 0x5005 is status-5-rejected before it) 40 9D 00 1C -> 40 9D
+00 1D, verified live, launched a netemu probe session (offline t+18-36s, returned t+42s), read
+back: 40 9D 00 1C = REVERTED. So the module CODE image (not just writable data) is reloaded on
+the GameOS->netemu transition. Live code pokes to the status-5 caller-partition gate do NOT
+survive into the netemu session. The "reload-intercept" premise (code resident, patch survives)
+is FALSE; the reload re-decrypts from flash, whose pristine source is not pokeable live. So the
+gate is unpatchable within scope -- only a /dev_flash write (a non-ps2_netemu.self file =
+forbidden) would persist it. Confirms the in-scope block from the reload angle too.
