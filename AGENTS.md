@@ -14,6 +14,19 @@ returns the unauthenticated placeholder). Study `local_only/cobra_storage_ext.c`
 and Cobra's disc path; make netemu consume Cobra's authenticated disc access. See
 [[send-key-drive-auth]] and docs/SS_SERVER1_POKEABLE.md.
 
+**FACT (PROVEN console, 2026-12-22): Cobra CAN read the inserted PS2 disc AND its
+full contents in GameOS.** The inserted disc is TDU (SLES_544.66). Over FTP:
+`/dev_bdvd/SYSTEM.CNF` = `BOOT2 = cdrom0:\SLES_544.66;1`; `/dev_bdvd/SLES_544.66`
+(4,658,176 B) reads fully as a valid PS2 EE ELF; `/dev_bdvd/TDUIOP.PCK` reads. So
+Cobra has the disc AUTHENTICATED and every file's data reachable in GameOS — not
+just metadata. (If `/dev_bdvd` ever shows a DIFFERENT disc, e.g. a Buzz `SCES_*`,
+that is a STALE mount of a disc not in the drive; restart to refresh. Do NOT
+re-conclude "Cobra only reads metadata" — that was a test against a stale mount.)
+Chosen path (owner, 2026-12-22): **Cobra-feeds-netemu** — make Cobra serve the
+netemu's disc reads from the live `/dev_bdvd` via the netemu Cobra-container
+backend (dispatcher `0x1359d4`, container entry `0x1377c4`, context byte `+0x32`),
+across the PS2-launch GameOS teardown. No copy, no `/dev_flash`.
+
 Owner: Gabarsolon (hobbyist, own console, own discs). Console: PS3 slim CECH-25xx, CFW Evilnat 4.93 + Cobra, webMAN MOD 1.47.48, PS3 at `192.168.0.169`. Everything is the owner's own accessory/compatibility hobby work on their own hardware.
 
 ## Scope and authorization (read first)
