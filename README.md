@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-22. v14 console: guest 0x5005 faults from netemu LPAR (no snapshot); 0x5004 routes status 5. Guest vuart-&gt;ss_server1 blocked by HV transport. Pivot to HV emu-type config gate (+0x2c)._
+_Last update: 2026-12-22. HV ss_server1 HW drive-auth fully mapped: platform-gated OFF on non-BC slim (flags c000e308/e318 from FUN_800370f8/80036f74 platform-capability check). Root: slim firmware never PS2-auths the physical drive (HW path disabled, netemu is SW-only). Guest route console-confirmed walled (0x5004=status5, 0x5005=LPAR crash)._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

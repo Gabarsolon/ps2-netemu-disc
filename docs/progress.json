@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-22",
-  "note": "v14 console: guest 0x5005 faults from netemu LPAR (no snapshot); 0x5004 routes status 5. Guest vuart->ss_server1 blocked by HV transport. Pivot to HV emu-type config gate (+0x2c).",
+  "note": "HV ss_server1 HW drive-auth fully mapped: platform-gated OFF on non-BC slim (flags c000e308/e318 from FUN_800370f8/80036f74 platform-capability check). Root: slim firmware never PS2-auths the physical drive (HW path disabled, netemu is SW-only). Guest route console-confirmed walled (0x5004=status5, 0x5005=LPAR crash).",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
