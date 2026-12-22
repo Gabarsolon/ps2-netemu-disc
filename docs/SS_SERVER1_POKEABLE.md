@@ -471,3 +471,24 @@ drive, the subsequent READ(10) returns real PS2 sectors (CD001) instead of the
 placeholder. NEXT: RE the exact 0xA3 CDB + 0x14-byte payload (FUN_8001f0e4
 locals) and the INQUIRY FW-match, then build a probe that runs INQUIRY -> 0xA3 ->
 READ(10) and reports whether sectors appear.
+
+## 0xA3 = MMC SEND KEY (DVD-auth), send path mapped
+
+FUN_80024f40(cmd_block, 0x3c, data_buf, data_len, out): command descriptor is
+0x3c bytes; byte+0x30 = direction (0=in / 1=out->0x80000000); dispatches to the
+device-send vtable (*param_1+0x18). The SAME wrapper sends the INQUIRY the probe
+already replicated, so the probe's build_atapi/lv1_send_device_command path is
+equivalent.
+
+0xA3 handshake (FUN_8001f0e4): CDB byte0=0xA3 (MMC SEND KEY -- the DVD CSS auth
+command, repurposed for PS2 disc-auth), with fields 0xe0 and 0x14 set, proto 0x0c,
+dir out, 0x14-byte data-out payload (length-prefixed, mostly zero), retried
+param_2 times until (ret==0 && status==0)=="Success".
+
+IMMEDIATE NEXT STEP: extract the exact 12-byte SEND KEY CDB + 0x14-byte payload
+byte-for-byte (resolve FUN_8001f0e4 stack-local offsets precisely, or read the
+built command bytes), then build a probe variant: INQUIRY -> SEND KEY(0xA3) ->
+READ(10), issued directly to the drive from the netemu LPAR, and report whether
+READ(10) then returns CD001 real sectors (auth succeeded) vs placeholder. This
+bypasses the status-5 SS/LAID wall because the probe talks ATAPI to the drive
+directly, not through the ss_server1 service.
