@@ -61,6 +61,31 @@ This project starts from the knowledge gathered in the sibling project **Buzz! B
 
 Nothing for this goal is built yet. Everything about the disc path is a hypothesis until a console test says otherwise. What is PROVEN (from Buzz! Bridge) is the patching/hooking/install pipeline and the netemu's file-read layer; what is UNKNOWN is whether the slim's drive can be read for PS2 media and whether the emulator's partition may talk to the drive. Mark every claim PROVEN / INFERRED / UNKNOWN in notes and commit messages.
 
+### Findings so far (2026-12-22) — do NOT re-derive, do NOT mis-state the flash rule
+
+- **The allowed flash write IS `ps2_netemu.self`.** Patching and installing `ps2_netemu.self`
+  via `tools/install_netemu.ps1` is PERMITTED and is the primary tool. Never describe a
+  `ps2_netemu.self` install as "a forbidden `/dev_flash` write". Only writing OTHER
+  `/dev_flash` files (LV1, `sysmgr_ss`, `ss_server1`, any non-`ps2_netemu.self`) is the
+  hard-forbidden boundary.
+- **PROVEN (console, fixed pipeline):** the netemu LPAR cannot authenticate the drive.
+  The softemu auth VUART `0x5005`/cmd `0x4b` and the `0x5004` sub-ops all return **status 5**,
+  identical whether the message carries Cobra's `laid`/`paid` or zeros (v18 == v20). The
+  `0x5005` HW-auth handler `FUN_80020638` never returns 5 (it returns 10/0x16/0xb), so
+  status 5 is a **transport-layer caller-partition reject** — an unforgeable HV gate keyed on
+  which LPAR sent it. A `ps2_netemu.self` patch cannot beat it (netemu IS the rejected partition).
+- **PROVEN:** bus power is irrelevant (v19 with/without the `sysmgr_ss` vtable+0xc0 poke:
+  every drive field identical). The netemu LPAR owns the drive in PS2 mode (`lv1_open_device`
+  `of=1`) but unauthed → placeholder `0x058000339b`.
+- **PROVEN:** LV2/GameOS is torn down during the PS2 session — steady LV2 counter `0x48fbe0`
+  (~44/s) went 10,152,068 before a session → ~3,166 after (re-initialized). So Cobra (an LV2
+  plugin) does NOT run during the netemu session and cannot serve the drive then.
+- **Net:** both routes blocked within scope. Cobra reads the TDU disc only in GameOS (bus
+  powered + authed there); nothing carries that into the netemu PS2-mode session. The only
+  known unblock is an HV-core change (the auth gate or the `sysmgr_ss` drive-claim), which
+  reverts as a live poke and lives in a non-`ps2_netemu.self` flash file = forbidden. Keep
+  hunting `ps2_netemu.self`-side and live-poke levers; do NOT propose flashing LV1/`sysmgr_ss`.
+
 ## Safety rules (hard)
 
 - **Console flashing permissions**: The agent is authorized to install `ps2_netemu.self` only, strictly through the proven procedure (`tools/install_netemu.ps1`: webMAN `dev_blind?1`, FTP to `/dev_blind/ps2emu/ps2_netemu.self`, read back and hash-compare, `dev_blind?0` in a `finally`), with a backup of the current file first (PC `local_only/backups/` plus `/dev_hdd0/ps2netemudisc/netemu_backup/`). No other `/dev_flash` files may ever be written.
