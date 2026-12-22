@@ -982,3 +982,12 @@ The only ways past are the HV disc-auth gate or the sysmgr_ss drive-claim/bus --
 HV-core, both revert as live pokes, both need a /dev_flash write (the project's hard-
 forbidden boundary). Within the authorized scope (netemu patch + live LV1/LV2 pokes,
 no flash, no copy), copy-free straight-from-drive playback is architecturally blocked.
+
+## Auth-first test: drive auth does NOT persist across the LPAR handoff (2026-12-22)
+
+Test: authed the TDU disc in GameOS immediately before launch (FTP-read the full 4,658,176-byte
+SLES_544.66, first4=7f454c46 ELF = drive authed + readable in GameOS NOW), then launched the
+v20 optical-read probe. Result: netemu optical READ(10) data8 = 0x058000339b (placeholder),
+auth status still 0x5. So the drive re-locks on the GameOS->netemu LPAR handoff; the auth is
+per-LPAR and must be re-done, which the netemu LPAR cannot (status 5 transport reject). The
+"auth in GameOS first, inherit in netemu" lever is DEAD. run_authfirst.bin.
