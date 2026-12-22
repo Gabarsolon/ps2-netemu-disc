@@ -891,3 +891,23 @@ inject a test that calls read_real_disc during a PS2 session and logs whether th
 authed LV2 context delivers content (decisive feasibility test). Remaining work is a
 multi-step LV2 live-patch build (find the functions + a hook point + inject + log,
 then if viable wire the serve-to-netemu via the proxy/command-port).
+
+## LV2 Cobra located; code is TOC-relative (RE challenge) (2026-12-22)
+
+Live LV2 analyzed (base 0, 2305 funcs, scratch/gh_lv2_proj). Cobra payload fully
+present:
+ - String table at LV2 dump-off 0x536xxx: "--COBRA--", "ps2hwemu_stage2.bin",
+   "ps2gxemu_stage2.bin", "/dev_hdd0/vm/pm0", "/dev_flash/ps2emu/%s", "PLAYSTATION ",
+   "CD001", "SYSTEM.CNF;1", "BOOT2", etc. (the cobra_storage_ext.c strings).
+ - LV1_BDVD_DEV_ID (0x0101000000000006) data constants at 0x460130, 0x49bc68,
+   0x4cbe08, 0x4ce808, 0x4f1808 ... (read_real_disc / lv1_stor_wrapper_open uses it).
+
+CHALLENGE: Cobra's code references these via the plugin TOC (r2); the base-0 Ghidra
+analysis left those unresolved (no string xrefs; dev-id offsets are data =
+halt_baddata). Need the Cobra plugin TOC base (r2) to decompile read_real_disc /
+dispatch_thread_entry / emu_disc_auth cleanly -- same class of problem solved on
+LV1 by finding the image base. NEXT: find the Cobra plugin's r2 (its init/entry
+that sets r2, or a TOC entry whose value = a known string addr), re-resolve, then
+decompile the three target functions and design the instrumentation (test
+read_real_disc during a PS2 session; then wire serve-to-netemu via the proxy).
+This is the remaining multi-step LV2 live-patch build.
