@@ -879,3 +879,15 @@ netemu reads the "ISO" via the proxy; the authed LV2 server reads the live drive
 DECISIVE UNTESTED FACT: does read_real_disc (lv1_storage bus 4) work from the LV2
 context DURING a PS2 session (drive reachable+authed there)? Needs LV2 instrumentation
 (hook Cobra's dispatch to attempt read_real_disc during a session + log). Building it.
+
+## LV2 instrumentation foundation (2026-12-22)
+
+Obtained the live LV2 dump (dump.ps3?lv2 -> /dev_hdd0/dump_lv2.bin, 8 MiB, base
+0x8000000000000000). Cobra's storage_ext is present: is_psx strings "PLAYSTATION "
+@0x536370 / "SYSTEM.CNF;1" @0x5363f0, TOC ptr @0x539e60, "/dev_bdvd" ptr @0x3493e8.
+This makes the Cobra-feeds-netemu instrumentation feasible: RE read_real_disc_sector /
+process_read_disc_cmd / the dispatch thread / emu_disc_auth in the live LV2, then
+inject a test that calls read_real_disc during a PS2 session and logs whether the
+authed LV2 context delivers content (decisive feasibility test). Remaining work is a
+multi-step LV2 live-patch build (find the functions + a hook point + inject + log,
+then if viable wire the serve-to-netemu via the proxy/command-port).
