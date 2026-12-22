@@ -911,3 +911,23 @@ that sets r2, or a TOC entry whose value = a known string addr), re-resolve, the
 decompile the three target functions and design the instrumentation (test
 read_real_disc during a PS2 session; then wire serve-to-netemu via the proxy).
 This is the remaining multi-step LV2 live-patch build.
+
+## Cobra drive-read code LOCATED in live LV2 (2026-12-22) -- instrumentation anchor
+
+Found via the 0x5B5B5B5B unread-marker (unique lis r30,0x5b5b at dump-off 0x52d804).
+Live LV2 addresses (= dump-off + 0x8000000000000000):
+ - read_real_disc_sector = 0x80000000052d800 (loops retries, calls process_read_disc_cmd,
+   rejects *buf==0x5B5B5B5B).
+ - process_read_disc_cmd = 0x80000000052d654: page_allocate_auto(0,0x1000,0x2f,0x100,&dma)
+   -> memset(dma,0x5b,0x1000) -> suspend_intr + spin_lock_irqsave ->
+   lv1_stor_wrapper_open(dev_id=2, dma, dma_lpar, 12, &var) [FUN 0x80000000053531c] ->
+   lv1_stor_wrapper_read(&var, region 0, start, count, FLAGS 2, buf) [FUN 0x8000000005351f8] ->
+   lv1_stor_wrapper_close [0x80000000053520d... ~0x5352d0] -> spin_unlock/resume/page_free.
+   Uses r2(TOC) fn-ptr tables (r2-0x7588=page_allocate_auto, -0x7580=memset, -0x73f0=
+   kernel_ea_to_lpar_addr, -0x7650=page_free).
+This is Cobra's authed live-disc read. INSTRUMENTATION: inject a call to
+read_real_disc_sector(buf,0x10,1,3) during a PS2 session + log the result (CD001 or
+0x5B marker) to HDD -> decides if the LV2 context can read the authed drive during PS2
+mode. OPEN: which LV2 fn runs during PS2 mode to hook (LV2 scheduling during PS2 mode
+unclear -- the proxy dispatch runs for netiso, so LV2 is at least partly alive). Next:
+find a PS2-mode-live hook point + build the live LV2 logging patch.
