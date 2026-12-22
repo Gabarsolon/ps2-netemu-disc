@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-22. v15 drive-interrogation: READ CAPACITY(0x25) to physical drive disrupts probe like 0x5005; drive answers identify/status but not data/geometry commands -&gt; does not present PS2 disc as readable media to netemu LPAR. Drive-auth wall confirmed directly from drive side._
+_Last update: 2026-12-22. BREAKTHROUGH: HW drive-auth is a direct /dev/rbd0 ATAPI 0xA3 SECURITY handshake (not EE/GS, not platform-gated; flags live-verified enabled). Probe sends ATAPI directly, bypassing status-5 SS wall. Next: replicate INQUIRY-&gt;0xA3-&gt;READ(10) from netemu LPAR._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

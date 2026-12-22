@@ -444,3 +444,30 @@ LPAR config, netemu read path, direct drive interrogation) confirms the single
 root -- no firmware path PS2-authenticates the physical drive for the netemu LPAR
 on this non-BC slim. Persistence of an HV-core auth-gate patch would need a
 /dev_flash LV1 write (out of scope, not pursued).
+
+## BREAKTHROUGH: the HW drive-auth is a direct /dev/rbd0 ATAPI 0xA3 handshake (2026-12-22)
+
+CORRECTION: the HW drive-auth is NOT platform-gated off. The capability flags
+(ss_server1 va 0xc0010a11/0xc0010a13; live phys 0x75ea11/0x75ea13) are BOTH 0
+(ENABLED), guards 0x75ea12/0x75ea14 = 1 (already initialized). Live-verified in
+GameOS context. So FUN_800207e8's handler RUNS; the guest's only block is the
+status-5 CALLER-LAID (GameOS LAID is authorized; the netemu guest is not).
+
+FUN_8001f0e4 (the auth core) decompiled:
+ 1. Opens "/dev/rbd0" (PTR c000e688) -- the RAW BD drive. Slim HAS this device;
+    the auth needs NO EE/GS hardware.
+ 2. INQUIRY (CDB 0x12, 0x3c) -> compares drive id against two hardcoded strings
+    "PS-SYSTEM" (phys 0x742270) and "PS-SPECIAL" (phys 0x742280). No match ->
+    "HW:FW not supported" -> returns 0x16.
+ 3. SECURITY command CDB 0xA3 (SECURITY PROTOCOL, bytes a3 .. e0 .. 14, proto
+    0x0c, dir 2, 0x14-byte payload), retried param_2 times -> "Success" (0) or
+    "failed" (0x10). THIS is the PS2 disc-auth handshake to the drive.
+
+LEVER (in-scope, bypasses the status-5 wall): the probe already sends ATAPI CDBs
+DIRECTLY to the drive via lv1_send_device_command (INQUIRY + READ(10) proven).
+So the probe can issue the SAME 0xA3 SECURITY handshake the auth handler sends,
+DIRECTLY from the netemu LPAR -- no SS service, no LAID check. If that auths the
+drive, the subsequent READ(10) returns real PS2 sectors (CD001) instead of the
+placeholder. NEXT: RE the exact 0xA3 CDB + 0x14-byte payload (FUN_8001f0e4
+locals) and the INQUIRY FW-match, then build a probe that runs INQUIRY -> 0xA3 ->
+READ(10) and reports whether sectors appear.

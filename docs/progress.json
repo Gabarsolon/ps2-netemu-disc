@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-22",
-  "note": "v15 drive-interrogation: READ CAPACITY(0x25) to physical drive disrupts probe like 0x5005; drive answers identify/status but not data/geometry commands -> does not present PS2 disc as readable media to netemu LPAR. Drive-auth wall confirmed directly from drive side.",
+  "note": "BREAKTHROUGH: HW drive-auth is a direct /dev/rbd0 ATAPI 0xA3 SECURITY handshake (not EE/GS, not platform-gated; flags live-verified enabled). Probe sends ATAPI directly, bypassing status-5 SS wall. Next: replicate INQUIRY->0xA3->READ(10) from netemu LPAR.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
