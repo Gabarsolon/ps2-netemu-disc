@@ -713,3 +713,22 @@ netemu is status-5-rejected for the VUART 0x4b auth; Cobra reads only metadata).
 NEEDS OWNER REALITY-CHECK: can the disc content actually be read/dumped/played via
 multiMAN/Cobra's own interface (not FTP), or does it also fail? That settles whether
 any working Cobra content-read exists to replicate.
+
+## CORRECTION (2026-12-22): Cobra DOES read the TDU content; I tested a stale mount
+
+My "Cobra reads only metadata" conclusion was WRONG. /dev_bdvd had shown a STALE
+Buzz mount (SCES_549.41) whose disc was not actually in the drive, so those file
+reads failed. After the reboots the mount refreshed to the real inserted disc, TDU
+(SLES_544.66), and Cobra reads its CONTENT fully in GameOS:
+ - /dev_bdvd/SYSTEM.CNF -> BOOT2 = cdrom0:\SLES_544.66;1
+ - /dev_bdvd/SLES_544.66 (4,658,176 B): reads OK, valid PS2 EE ELF (\x7fELF).
+ - /dev_bdvd/TDUIOP.PCK first 1 MB: reads OK.
+Matches docs/DISC_READ_WALL.md: GameOS/Cobra has the disc AUTHENTICATED and its file
+data reachable; the ENXIO/EIO came from a raw UNAUTHENTICATED probe.
+
+So the disc IS authed+readable in GameOS; the netemu LPAR gets the placeholder
+because it is unauthenticated there (status-5 for the VUART 0x4b auth, and/or the
+auth is lost at the LPAR transition). The documented recommended path is
+"Cobra-feeds-netemu": make Cobra present the live /dev_bdvd as the netemu's disc
+source so optical reads stay in GameOS/Cobra. Next: read DISC_READ_WALL.md +
+P0_CDVD_NOTES.md fully and pursue that path (no copy, no flash).
