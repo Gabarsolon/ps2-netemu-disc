@@ -758,3 +758,33 @@ unchanged" = sectors not delivered across the boundary. NEXT: trace the storage_
 / proxy-server lifecycle across the PS2-launch teardown and whether read_real_disc_sector
 (or the proxy) can serve the netemu's reads in PS2 mode. This is LV2/Cobra live-RAM
 work (authorized), no copy, no /dev_flash.
+
+## PRECISE Cobra netemu disc logic (2026-12-22, exact code read, no inference)
+
+cobra_storage_ext.c shutdown_copy_params_patched (line 2552), param 0x8204 (netemu
+LPAR), ps2emu_type==PS2EMU_SW, argp[12]==0 (vsh prepared for ps2_softemu):
+ - disc_emulation==EMU_OFF AND effective_disctype==PS2_CD/PS2_DVD (REAL optical disc)
+   -> fatal("Sorry, no optical disc support in ps2_netemu") (line 2576). This is why
+   launching the physical disc straight panics.
+ - disc_emulation==EMU_PS2_CD/EMU_PS2_DVD (a disc MOUNTED as emulated) -> prepare,
+   build_netemu_params(argp_user, argp) (2587). netemu then reads the MOUNT.
+mount_ps2_discfile (2884) -> disc_emulation = EMU_PS2_DVD (2947), with
+discfile->files[] = HDD/USB ISO FILES (not the live drive).
+dispatch_thread_entry (988): serves netemu ReadIsoCmd via process_read_iso_cmd
+(HDD ISO) / _proxy (VSH proxy) / CD; and CMD_READ_DISC -> process_read_disc_cmd ->
+read_real_disc (the LIVE drive). But the netemu's disc mount is NEVER wired to the
+real disc -- only to HDD files.
+
+So Cobra-feeds-netemu with the LIVE disc needs BOTH:
+ (1) a Cobra modification (LV2 live-RAM) to serve the netemu's reads from
+     read_real_disc (live /dev_bdvd) instead of discfile->files[] HDD ISO, and
+ (2) the BD drive REACHABLE during PS2 mode. Per DISC_READ_WALL + P0I the BD-bridge
+     is left UNPOWERED for PS2_NE_LPAR (sysmgr_ss vtable+0xc0 stub 0x8001dad8), so
+     the drive is unreachable in PS2 mode by any context -- the same bus-power
+     barrier, which reverts as a live poke (LV1 reloads sysmgr_ss from flash).
+(2) is PROVEN-reverting (console) + INFERRED-blocking (docs); it is the gate.
+
+Decisive still-untested discriminator: does read_real_disc actually work during PS2
+mode (is the drive reachable by the serving context then)? If NO, copy-free needs
+the persistent bus-power patch (/dev_flash, forbidden, owner's call) or a reload
+intercept. If YES (drive stays reachable), only the Cobra mod (1) is needed.
