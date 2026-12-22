@@ -1029,3 +1029,26 @@ branch. The "SW netemu LPAR: no drive-auth" decision is DATA in the HV product/L
 secure storage -- there is no single pokeable or cleanly-flashable code instruction to flip.
 This is the architectural bedrock: the drive-auth asymmetry is platform config, enforced by the
 HV PME policy manager. No in-scope lever and no clean flash-byte target exist.
+
+## ROOT CAUSE (definitive): physical-disc drive-auth is a HARDWARE function the slim lacks
+
+All findings reduce to one hardware fact:
+- PS2 physical-disc authentication = MMC SEND KEY 0xA3 handshake, performed by the PS2-compat
+  hardware (EE/GS-era chipset) on BC models, or granted by the HV only to a HW/GX-emulator LPAR
+  that drives that chipset.
+- A non-BC slim (CECH-25xx) physically has NO EE/GS. So the HV cannot instantiate a HW/GX PS2
+  LPAR on it (Round-8 Mechanism A proved: forcing netemu toward a HW profile black-screens --
+  no hardware to run as).
+- The HV drive-auth config (PME policy) therefore correctly gates "drive setup for ps2" to
+  HW/GX emu-types only. It is not an arbitrary software lock; it reflects real hardware absence.
+- netemu is a pure-software PS2 emulator with no access to a hardware drive-auth path. There is
+  no software substitute for the hardware SEND KEY auth within the firmware security model, and
+  the SW LPAR is categorically refused that auth (status 5 / config gate).
+
+Hence: booting a physical PS2 disc straight from the drive via ps2_netemu on a non-BC slim is
+NOT reachable -- not by a ps2_netemu.self patch, not by live LV1/LV2 pokes, and not even by a
+single flash-byte change (the gate is hardware-tied HV config). This matches the public record
+(psdevwiki: ps2_netemu is the only PS3 PS2-emulator that cannot run physical media). The project's
+in-scope goal is architecturally blocked by missing PS2-compatibility hardware. Everything that
+remains (Cobra reads TDU in GameOS) depends on the GameOS LPAR's HV-granted auth, which does not
+and cannot transfer to the netemu LPAR.
