@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-22. DEFINITIVE: copy-free straight-from-drive via netemu blocked in-scope. Proven: netemu cannot auth (status 5, message-independent v18=v20); bus-power irrelevant (v19); LV2/GameOS torn down during the PS2 session (0x48fbe0 counter reset 10.1M-&gt;~0) so Cobra cant serve. Both routes blocked; only a /dev_flash HV change (forbidden) would unblock._
+_Last update: 2026-12-22. ROOT CAUSE found: PS2 physical-disc drive-auth is a hardware (EE/GS) handshake the non-BC slim lacks; HV grants it only to a HW/GX LPAR this console cannot instantiate (Round-8 black-screen). netemu (software) has no auth path; gate is hardware-tied HV config, not a pokeable/flashable code branch. Goal architecturally blocked in-scope; matches psdevwiki._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
