@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-22. v18 VALID (fixed pipeline): softemu auth 0x5005/0x4b replayed from netemu -&gt; status 5 (caller-authority reject), READ(10) placeholder. Confirmed real wall: netemu PS2_NE_LPAR not authorized for disc-auth service (softemu PS2_SW_LPAR is). Next: test if message laid/paid vs HV caller-id sets status 5._
+_Last update: 2026-12-22. DEFINITIVE: copy-free straight-from-drive via netemu blocked in-scope. Proven: netemu cannot auth (status 5, message-independent v18=v20); bus-power irrelevant (v19); LV2/GameOS torn down during the PS2 session (0x48fbe0 counter reset 10.1M-&gt;~0) so Cobra cant serve. Both routes blocked; only a /dev_flash HV change (forbidden) would unblock._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
