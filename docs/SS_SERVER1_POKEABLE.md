@@ -931,3 +931,26 @@ read_real_disc_sector(buf,0x10,1,3) during a PS2 session + log the result (CD001
 mode. OPEN: which LV2 fn runs during PS2 mode to hook (LV2 scheduling during PS2 mode
 unclear -- the proxy dispatch runs for netiso, so LV2 is at least partly alive). Next:
 find a PS2-mode-live hook point + build the live LV2 logging patch.
+
+## LV2-serves test design + STRONG INFERENCE it is also blocked (2026-12-22)
+
+Foundation ready: Cobra read code at live 0x52d800 (read_real_disc_sector) / 0x52d654
+(process_read_disc_cmd, lv1_stor_wrapper_open dev 2 + read region 0 flag 2). Free LV2
+memory for a trampoline at dump-off 0x53bc5f (len 0x43a9) and others.
+
+STRONG INFERENCE (not yet directly tested) that the LV2-serves path is ALSO blocked:
+during PS2 mode the netemu probe lv1_open_device(4,2) SUCCEEDS (of=1) -- a storage
+device opens for one LPAR, so the netemu LPAR OWNS the optical drive during PS2 mode,
+meaning LV2/GameOS has RELEASED it. Cobra's dispatch serving reads during PS2 mode is
+for HDD/network (netiso), not the drive. So Cobra's read_real_disc (lv1_storage bus 4)
+would fail from LV2 during a PS2 session -> LV2 cannot serve the live drive to netemu.
+Combined with the PROVEN netemu-cannot-auth, copy-free straight-from-drive appears
+architecturally blocked within scope (no /dev_flash).
+
+DIRECT CONFIRMATION = a LIVE LV2 KERNEL CODE INJECTION (new risk class): a trampoline
+(correct Cobra r2 + safe thread context) that calls read_real_disc_sector(buf,0x10,1,3)
+during a PS2 session and logs CD001 vs 0x5B to a scratch LV2 addr. WORST CASE: a bad
+injection or wrong-context call (process_read_disc_cmd takes spin_lock/suspend_intr)
+crashes/freezes the console (recoverable via AC-cut/servo; LV2 patch clears on reboot).
+Per AGENTS safety rules this new risky class is flagged before doing it. The strong
+inference is that it would confirm the block.
