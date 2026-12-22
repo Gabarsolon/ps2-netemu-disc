@@ -492,3 +492,23 @@ READ(10), issued directly to the drive from the netemu LPAR, and report whether
 READ(10) then returns CD001 real sectors (auth succeeded) vs placeholder. This
 bypasses the status-5 SS/LAID wall because the probe talks ATAPI to the drive
 directly, not through the ss_server1 service.
+
+## EXACT SEND KEY command extracted (FUN_8001f0e4 raw stores, 2026-12-22)
+
+From the store sequence at va 0x8001f280-0x8001f2e8 (cmd block = r31, data = r1+0xc8):
+ - SEND KEY CDB (12 bytes): A3 00 00 00 00 00 00 E0 00 14 00 00
+     stb 0xa3 -> CDB[0]; stb 0xe0 -> CDB[7]; stb 0x14 -> CDB[9]; CDB[8]=CDB[10]=0.
+ - cmd-block params: +0x20 proto=0x0c, +0x24=1, +0x28 len=0x14, +0x2c=2, +0x30 dir=0.
+ - data-out payload (0x14 bytes): [0]=0x00, [1]=0x14, [2..0x13]=0x00.
+ - retried param_2 times until (ret==0 && result==0) => "Success"; else 0x10.
+The ENTIRE HW drive-auth = INQUIRY (0x12, FW-match PS-SYSTEM/PS-SPECIAL) + this
+one SEND KEY (0xA3). Near-zero key -> looks like a PS2 "enable read mode" assert,
+not a CSS challenge-response. Simple to replicate.
+
+build_atapi mapping for the probe: w0=0xA3000000000000E0, w1=0x0014000000000000
+(CDB[8:12]=00 14 00 00), proto 0x0c, transfer len 0x14. REMAINING UNKNOWN: the
+data-OUT direction encoding in the HV ATAPI descriptor (build_atapi s[6], currently
+0x0000000100000000 for the proven data-IN INQUIRY/READ10). Determine the data-out
+value (try s[6]=2<<32 or 0, or RE lv1_storage_send_device_command descriptor), then
+build the probe: INQUIRY -> SEND KEY(0xA3 data-out 0x14) -> READ(10), issued direct
+to the drive from the netemu LPAR, report CD001 vs placeholder.
