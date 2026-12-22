@@ -1017,3 +1017,15 @@ authority, OUTSIDE ss_server1 (LV1 HV core). LV1 ss dispatcher 0x167d50 is a thi
 wrapper, not it. The exact HV-transport instruction is NOT pinned; locating it is deep LV1 HV RE.
 Payoff is flash-only regardless (ss_server1/HV code image reloads on transition -> live pokes
 revert; netemu cannot self-poke HV; only a non-ps2_netemu.self /dev_flash write persists = forbidden).
+
+## Bedrock: HV drive-auth gate is CONFIG/PME-policy-driven, not a code branch (2026-12-22)
+
+Traced the HV SLL drive-auth entry: FUN_015046d4 -> FUN_015032f4 use the HV PME client
+(__pme_client__connect / __pme_client__send; mode 3; packet ctx 0x32; FUN_01503... = pme
+connect/socket/read chain FUN_014f0848/014f1dd8/014f3cf4/014f35b4 reading config nodes at
+param_2+8/+0x54/+0x5c/+0x2c). So whether the HV runs "drive setup for ps2" for an LPAR is a
+CONFIG/POLICY lookup via PME against the LPAR repository, NOT a hardcoded emu-type (SW vs HW)
+branch. The "SW netemu LPAR: no drive-auth" decision is DATA in the HV product/LPAR config in
+secure storage -- there is no single pokeable or cleanly-flashable code instruction to flip.
+This is the architectural bedrock: the drive-auth asymmetry is platform config, enforced by the
+HV PME policy manager. No in-scope lever and no clean flash-byte target exist.
