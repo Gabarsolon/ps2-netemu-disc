@@ -810,3 +810,30 @@ LPAR needs that auth and the status-5 gate blocks it.
 
 REAL LEVER: the status-5 caller-authority gate on the disc-auth service (or making
 the GameOS auth state persist/apply to the netemu LPAR). NOT bus power.
+
+## Auth-preservation path investigated (2026-12-22, owner-chosen "first")
+
+How Cobra auths + reads the disc (cobra_storage_ext.c):
+ - emu_disc_auth (line 2316): HOOKS the disc-auth syscall (func 0x5004, in VSH
+   context). The actual auth runs as the original call (DO_POSTCALL). VSH is the
+   authorized caller. Special cases: PSX bypass, re-auth + fake_reinsert on
+   could_not_read_disc.
+ - read_real_disc_sector (1050): does NOT auth -- it only reads (process_read_disc_cmd
+   -> lv1_storage_read bus 4). It RELIES on the drive being already authed by the
+   VSH 0x5004 auth. Lame check: unread sectors come back as 0x5B5B5B5B.
+
+So the VSH 0x5004 auth is what unlocks content; Cobra's reads depend on it.
+Why it does NOT carry to the netemu LPAR (console-proven v19 placeholder): the
+PS2_NE_LPAR setup CLAIMS the optical drive (sysmgr_ss vtable +0x68 0x8001dd00 polls
+/dev/rbd0), which resets the drive to an unauthed state for that LPAR; and the
+netemu LPAR cannot re-auth (its own 0x5004/0x5005 auth returns status 5, v18).
+
+So auth-preservation converges on the SAME sysmgr_ss PS2_NE_LPAR barrier (the setup
+claims + re-inits the drive) PLUS the status-5 caller-authority gate -- both HV-core,
+both revert as live pokes. A VSH-side proxy reading the drive during PS2 mode is also
+blocked because PS2_NE_LPAR owns the drive then (not VSH). Within scope (no /dev_flash,
+sysmgr_ss pokes revert), keeping the drive authed+readable during the netemu session
+has no found lever. The reload-intercept could address sysmgr_ss claim/bus but NOT
+the status-5 auth (a separate secure module). HONEST: this is the architectural wall
+the project's own docs (DISC_READ_WALL) name; copy-free straight-from-drive needs the
+declined firmware changes.
