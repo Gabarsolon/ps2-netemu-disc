@@ -732,3 +732,29 @@ auth is lost at the LPAR transition). The documented recommended path is
 "Cobra-feeds-netemu": make Cobra present the live /dev_bdvd as the netemu's disc
 source so optical reads stay in GameOS/Cobra. Next: read DISC_READ_WALL.md +
 P0_CDVD_NOTES.md fully and pursue that path (no copy, no flash).
+
+## Cobra-feeds-netemu mechanism mapped (2026-12-22, owner chose this path)
+
+From local_only/cobra_storage_ext.c, how Cobra reads the disc + serves the emulator:
+ - read_real_disc (lv1_stor_wrapper_open/read on bus 4, LV1_BDVD_DEV_ID=2, region 0,
+   flag 0x2) and read_real_disc_sector (line 1050): read the LIVE physical disc.
+ - Disc-type detection (line 1098-1224): read_real_disc_sector(0x10=PVD) + follow
+   pointers -> set effective_disctype / fake_disctype (PS2_DVD/PS2_CD/...). This is
+   how Cobra makes the PS2 disc recognized; get-device-type returns fake_disctype.
+ - emu_sys_storage_async_read (line 1439): HOOKS sys_storage_async_read to intercept
+   and serve LV2/GameOS storage reads -> this is how /dev_bdvd reads work in GameOS.
+ - For the EMULATOR: Cobra serves the netemu's ReadIsoCmd reads via
+   process_read_iso_cmd (from HDD ISO files discfile->files[], cellFsRead) or
+   process_proxy_cmd (proxy to a VSH-side server via proxy_command_port /
+   proxy_result_queue). PS2EMU_STAGE2_FILE=/dev_hdd0/vm/pm0; ps2emu_type in
+   PS2EMU_HW/GX/SW.
+
+TO READ THE LIVE DISC INTO NETEMU (Cobra-feeds-netemu, copy-free): serve the
+netemu's ReadIsoCmd from read_real_disc_sector (live drive) instead of an HDD ISO.
+OPEN QUESTION (the documented frontier): can Cobra's storage_ext serve context
+read the physical drive DURING PS2 mode (after GameOS teardown), or is read_real_disc
+only reachable in GameOS? The prior /play.ps3 physical run "left sector buffers
+unchanged" = sectors not delivered across the boundary. NEXT: trace the storage_ext
+/ proxy-server lifecycle across the PS2-launch teardown and whether read_real_disc_sector
+(or the proxy) can serve the netemu's reads in PS2 mode. This is LV2/Cobra live-RAM
+work (authorized), no copy, no /dev_flash.
