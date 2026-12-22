@@ -1003,3 +1003,17 @@ survive into the netemu session. The "reload-intercept" premise (code resident, 
 is FALSE; the reload re-decrypts from flash, whose pristine source is not pokeable live. So the
 gate is unpatchable within scope -- only a /dev_flash write (a non-ps2_netemu.self file =
 forbidden) would persist it. Confirms the in-scope block from the reload angle too.
+
+## Status-5 disc-auth gate is NOT in ss_server1 (all li r3,5 sites eliminated, 2026-12-22)
+
+Checked every ss_server1 `li r3,5` reject site:
+- 0x8002c010 / 0x8002c4c8 = virtual_trm_manager encrypt/decrypt; the 5 is a MODE arg, not a status.
+- 0x80007b88 FUN_80007a30 update_manager_is_valid_access returns 5 on authority mismatch, BUT its
+  only callers are FUN_80007bd8/80007d74/80007f10 = update_manager inspect/extract/update PACKAGE
+  (firmware update), NOT the disc path.
+The 0x5005 disc-auth handler FUN_80020638 returns only 10/0x16/0xb/auth-result, never 5. So the
+status-5 the netemu LPAR gets on its disc-auth request is emitted by the HV VUART->SS transport
+authority, OUTSIDE ss_server1 (LV1 HV core). LV1 ss dispatcher 0x167d50 is a thin storage-event
+wrapper, not it. The exact HV-transport instruction is NOT pinned; locating it is deep LV1 HV RE.
+Payoff is flash-only regardless (ss_server1/HV code image reloads on transition -> live pokes
+revert; netemu cannot self-poke HV; only a non-ps2_netemu.self /dev_flash write persists = forbidden).
