@@ -322,7 +322,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert self.q(vu)==0x0000FACE00005000 and self.q(vu+0x10) in (0x5004,0x5005)
                                 body=0x30 if self.q(vu+0x10)==0x5004 else 0x60
                                 assert self.q(vu+8)==body<<32|body and self.get('r5')==body+0x10
-                                assert self.q(vu+0x28)==0x1070000002000001 and self.q(vu+0x30)==0x10700003ff000001
+                                assert self.q(vu+0x28)==(0 if self.q(vu+0x10)==0x5005 else 0x1070000002000001) and self.q(vu+0x30)==(0 if self.q(vu+0x10)==0x5005 else 0x10700003ff000001)  # v20: 0x5005 auth laid/paid=0
                                 # v18: 0x5005 auth block has +0x38=0, +0x40 word = cmd (param).
                                 op=self.q(vu+0x10); param=self.q(vu+0x40)>>32&0xff if op==0x5005 else self.q(vu+0x38)
                                 assert self.q(vu+0x38)==(0 if op==0x5005 else param)

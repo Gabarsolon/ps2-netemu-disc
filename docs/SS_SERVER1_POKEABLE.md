@@ -837,3 +837,26 @@ has no found lever. The reload-intercept could address sysmgr_ss claim/bus but N
 the status-5 auth (a separate secure module). HONEST: this is the architectural wall
 the project's own docs (DISC_READ_WALL) name; copy-free straight-from-drive needs the
 declined firmware changes.
+
+## v20 DECISIVE (2026-12-22): status 5 is the HV partition-id gate, not the message
+
+Tested the discriminator: v18 (0x5005/0x4b auth with Cobra laid/paid) vs v20 (same
+auth with laid/paid=0 at +0x28/+0x30). Both console runs (fixed pipeline), middle
+record IDENTICAL: id 000a50050000004b, len 0x38, kind 4 (timeout), status 0x5,
+flags 0. So the message laid/paid does NOT affect the reject -- status 5 is set by
+the HV-known (unforgeable) caller PARTITION id. The netemu guest LPAR cannot auth
+the drive by ANY message content.
+
+Combined PROVEN walls (all console, fixed pipeline):
+ - netemu LPAR disc-auth (0x5004 sub-ops AND 0x5005/0x4b) -> status 5, independent
+   of message laid/paid. HV partition-authority gate (unforgeable).
+ - bus-power poke (sysmgr_ss vtable+0xc0) -> changes NOTHING in the drive read.
+ - netemu LPAR drive read -> placeholder; the GameOS/VSH auth does not carry.
+=> The netemu-reads-drive-directly path is PROVEN blocked (cannot auth).
+
+STILL UNTESTED (the owner's Cobra-feeds-netemu path): can VSH/Cobra SERVE the
+authed drive to the netemu during PS2 mode (proxy / dispatch read_real_disc while
+the netemu session runs)? This hinges on whether VSH retains drive access during
+PS2 mode (drive may be owned by PS2_NE_LPAR then). Testing it needs Cobra/LV2
+instrumentation (attempt read_real_disc during a PS2 session, log the result).
+That is the remaining concrete step for the chosen path; the netemu-side is closed.

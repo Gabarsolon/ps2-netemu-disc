@@ -127,7 +127,10 @@ static __attribute__((noinline)) void build_vuart(u64 a,u64 op,u64 a38,u64 a40) 
      * laid/paid are the Storage-Manager caller ids Cobra uses for DRIVE_AUTH. */
     s[0]=0x0000FACE00005000ULL; s[1]=(body<<32)|body;
     s[2]=op; s[3]=0x0000000000005000ULL;
-    s[4]=0; s[5]=0x1070000002000001ULL; s[6]=0x10700003FF000001ULL;
+    /* v20: zero laid/paid for the 0x5005 auth (softemu sent 0 at +0x28/+0x30) to
+     * test whether status 5 is set by the message caller ids (tractable) or the
+     * HV-known partition id (wall). 0x5004 keeps Cobra's ids. */
+    s[4]=0; s[5]=op==0x5005?0ULL:0x1070000002000001ULL; s[6]=op==0x5005?0ULL:0x10700003FF000001ULL;
     s[7]=a38; s[8]=a40;
     s[9]=0; s[10]=0; s[11]=0; s[12]=0; s[13]=0;
     /* req=alloc+140; reply=alloc+200, first 64 bytes cleared per request. */
