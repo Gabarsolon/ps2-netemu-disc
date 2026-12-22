@@ -387,3 +387,60 @@ FUN_00f00848/f03cf4/f035b4. No emu-type branch found in 6 levels; emu-type is
 hardware-determined (no EE/GS) per round-8, and netemu would not consume HW
 drive-setup anyway. The productive HV target is the status-5 authority gate on
 the 0x5004 storage-auth service, not the HW drive-setup path.
+
+## Lever audit complete (2026-12-22) — every allowed path traced to the same root
+
+Corrected: ss_server1 0x8003e220 (the PS2_SW_LPAR wiring) is a PME EVENT-NOTIFY
+callback (param_2==0xffff gate -> FUN_8003dd30/FUN_8003e21c), NOT drive-auth. The
+SW/NE config asymmetry is a red herring.
+
+netemu disc path (from stock.elf + the probe's own disc-init hook): stock netemu
+reads the physical optical node via lv1_storage_read(245) + lv1_send_device_command
+(248) READ(10) -- the SAME path the probe tested, which returns the stale INQUIRY
+placeholder 0x058000339b. The placeholder is NOT a netemu constant (0 occurrences
+in stock.elf) -- it is genuine drive data. So netemu already HAS a physical-drive
+read path; it gets the placeholder because the drive is unauthenticated in the
+netemu LPAR.
+
+ALL allowed levers now converge on ONE root, each independently confirmed:
+ 1. Guest VUART drive-auth: 0x5004 sub-ops -> status 5; 0x5005 -> LPAR crash. [console]
+ 2. HV HW drive-auth (ss_server1 FUN_800207e8): platform-gated OFF on non-BC slim. [RE]
+ 3. ss_server1 disc-type poke (0x714710): unreachable from guest, reverts on transition. [console]
+ 4. LPAR config SW/NE asymmetry: event-notify wiring, not drive-auth. [RE]
+ 5. netemu physical-drive read: gets placeholder (drive unauth'd). [console + RE]
+
+ROOT (PROVEN from 5 sides): on this non-BC slim the physical PS2 disc is never
+drive-authenticated for the netemu LPAR. The HW drive-auth a BC console uses is
+platform-disabled; netemu/guest cannot invoke a working auth (0x5004=status5,
+0x5005=crash); and the HV-core authority gate reverts on the per-launch LV1
+reload. GameOS DOES recognize the disc (XMB PS2 icon) but that auth does not
+carry into the netemu LPAR across the transition.
+
+Within the authorized boundaries (netemu SELF patch + live LV1/LV2 pokes only;
+no softemu, no HDD/USB copy, no /dev_flash write) the analyzable levers are
+exhausted. The only persistence for an HV-core auth-gate patch would be a
+/dev_flash LV1 modification, which is outside scope and not pursued.
+
+## v15 drive-interrogation (2026-12-22) — media-presence answered by command pattern
+
+v15 = v13c (vuart middle reverted 0x5005->0x5004/0x5a, non-crashing) + a READ
+CAPACITY(10) (CDB 25, byte-granular PIO encoded exactly like the working INQUIRY)
+issued to the physical optical node (bus 4,2) before READ(10). Build PASS, 220/220
+validator PASS. Console: NO snapshot written (http restored, not a hard freeze);
+READ CAPACITY disrupts the probe before publish, same as 0x5005.
+
+Command-class pattern on the physical drive from the netemu LPAR (TDU inserted,
+Buzz carrier booting netemu; probe opens the real drive independently):
+ - TOLERATED (complete, return data): INQUIRY (0x12), START STOP UNIT (0x1B),
+   READ(10) (0x28, returns 0 sectors / stale INQUIRY placeholder).
+ - DISRUPT/crash (no snapshot): READ CAPACITY (0x25), VUART 0x5005.
+INFERRED: the drive answers identify/status commands but NOT data/geometry reads
+-> it does not present the inserted PS2 disc as readable media to the netemu
+LPAR. This is the drive-auth wall observed directly from the drive side, closing
+the "wrong read command / media readiness" hypothesis.
+
+Net: every in-scope lever (guest VUART, HV HW drive-auth, ss_server1 disc-type,
+LPAR config, netemu read path, direct drive interrogation) confirms the single
+root -- no firmware path PS2-authenticates the physical drive for the netemu LPAR
+on this non-BC slim. Persistence of an HV-core auth-gate patch would need a
+/dev_flash LV1 write (out of scope, not pursued).

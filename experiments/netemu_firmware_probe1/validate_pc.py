@@ -326,7 +326,7 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                                 assert self.q(vu+0x38)==(param<<48 if op==0x5005 else param)
                                 assert self.q(vu+0x40)==(0x4b00000000 if op==0x5005 else 0)
                                 self.vuart_requests.append((vuport,op,param))
-                                assert self.vuart_requests==[(10,0x5004,0x29),(10,0x5005,0x13),(10,0x5004,0x46)][:len(self.vuart_requests)]
+                                assert self.vuart_requests==[(10,0x5004,0x29),(10,0x5004,0x5a),(10,0x5004,0x46)][:len(self.vuart_requests)]
                                 packet=bytearray(0x38 if op==0x5004 else 0x70)
                                 struct.pack_into('>I',packet,0,0xFACE if not getattr(self,'bad_magic',False) else 0xdead)
                                 struct.pack_into('>Q',packet,0x10,getattr(self,'vu_reply_op',op))
@@ -517,7 +517,8 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             # v11 adds the third VUART request (0x5004/0x46): +1 write, +1 read = 18 HV calls.
             # v13b adds one START STOP UNIT run_atapi (1 send_device_command + 1
             # check_async_status poll) before READ(10) = 20.
-            assert getattr(m,"sc1_calls",0)==20 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
+            # v15 adds one READ CAPACITY(10) run_atapi (1 send + 1 poll) = 22.
+            assert getattr(m,"sc1_calls",0)==22 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
             assert q[42]==1 and q[47:53]==(0x30700d0,0x949cb8,3,0,0,0)
             assert q[62:]==(0,0), tuple(map(hex,q[62:]))
             records=struct.unpack('>64Q',m.sectors[1])
@@ -536,10 +537,11 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             r0=records[4:16]
             assert r0[0]==(10<<48)|(0x5004<<32)|0x29 and r0[2]==0x38
             assert r0[3]==(6<<56)|0x1234
-            # v14 Record 1 = 5005/0x13 (disc-type/key): 0x70-byte reply, flags 0xa7, status 0x16.
+            # v15 Record 1 = 5004/0x5a (cache status-read, replaces crashing 5005/0x13):
+            # 0x38-byte reply, no flags byte, status 0x1234 like records 0 and 2.
             r1=records[4+12:16+12]
-            assert r1[0]==(10<<48)|(0x5005<<32)|0x13 and r1[2]==0x70
-            assert r1[3]==(6<<56)|(0xa7<<16)|0x16
+            assert r1[0]==(10<<48)|(0x5004<<32)|0x5a and r1[2]==0x38
+            assert r1[3]==(6<<56)|0x1234
             # v11 device identity record at 0xdc0 (repo enum/bus/dev of the opened node).
             assert records[56:59]==(1,4,2)
             (OUT/'pc_success_snapshot.bin').write_bytes(b''.join(m.sectors))

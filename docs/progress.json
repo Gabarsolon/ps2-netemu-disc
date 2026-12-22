@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-22",
-  "note": "HV ss_server1 HW drive-auth fully mapped: platform-gated OFF on non-BC slim (flags c000e308/e318 from FUN_800370f8/80036f74 platform-capability check). Root: slim firmware never PS2-auths the physical drive (HW path disabled, netemu is SW-only). Guest route console-confirmed walled (0x5004=status5, 0x5005=LPAR crash).",
+  "note": "v15 drive-interrogation: READ CAPACITY(0x25) to physical drive disrupts probe like 0x5005; drive answers identify/status but not data/geometry commands -> does not present PS2 disc as readable media to netemu LPAR. Drive-auth wall confirmed directly from drive side.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

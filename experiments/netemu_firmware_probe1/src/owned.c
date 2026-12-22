@@ -295,7 +295,11 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * 4800001c (force the disc-type check to always build the
                          * key), this should return a key (status != 0x16) for TDU.
                          * Reply is 0x70 bytes; captured at 0xc80. */
-                        (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
+                        /* v15: 0x5005/0x13 CRASHES the netemu LPAR (console v14:
+                         * no snapshot written, http restored). Revert to the
+                         * non-crashing 0x5004/0x5A cache status-read so the probe
+                         * completes and the drive interrogation below runs. */
+                        (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x5a,alloc+0xc80);
                         /* v11: 0x29 (reset+cleankey) left region 0 a placeholder
                          * and 0x5004/0x29 returned status 5. Now issue the real
                          * drive AUTHENTICATE param 0x46 (Authenticate BD Drive)
@@ -328,6 +332,18 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * data8 below is the signal (CD001 => readiness was it). */
                         (void)run_atapi(dev,cb,cb_lpar,ea2,lpar2,1,1,
                             0x1B00000001000000ULL,0,0x0000000C00000000ULL,0);
+                        /* v15: READ CAPACITY(10) (CDB 25 00..) BEFORE READ(10),
+                         * byte-granular data-in encoded exactly like the working
+                         * INQUIRY (w4=proto0C|len8, w5=count1|bsize1). Decides
+                         * whether the drive PRESENTS the inserted PS2 disc as
+                         * readable media to the netemu LPAR at all. cap0 = 8-byte
+                         * result (max LBA + block size). path|=8 if it returned a
+                         * nonzero capacity distinct from the stale INQUIRY. */
+                        u64 cap=run_atapi(dev,cb,cb_lpar,ea2,lpar2,8,1,
+                            0x2500000000000000ULL,0,0x0000000C00000008ULL,
+                            0x0000000100000001ULL);
+                        u64 cap0=Q(ea2);
+                        if (cap==0 && cap0 && cap0!=inq0) path|=8;
                         read_status=run_atapi(dev,cb,cb_lpar,ea2,lpar2,2048,16,
                             0x2800000000100000ULL,0x0100000000000000ULL,
                             0x0000000C00000001ULL,0x0000080000000003ULL);

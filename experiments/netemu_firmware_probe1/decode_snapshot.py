@@ -71,10 +71,10 @@ def decode(data):
         need(x[2]==m[5],'v11 boot mismatch')
         need(x[1] in (0,2),'v11 request count')
         pathbits=x[3]&0xffffffff
-        need(pathbits&~7==0,'v11 path bits')
+        need(pathbits&~0xf==0,'v11 path bits')  # v15: bit 8 = READ CAPACITY media present
         kinds={1:'write_error',2:'short_write',3:'read_error',4:'timeout',5:'wrong_reply',6:'reply_ok',7:'oversized_read'}
         records=[]
-        for slot,(port,op,param) in zip((4,16,28),((10,0x5004,0x29),(10,0x5005,0x13),(10,0x5004,0x46))):
+        for slot,(port,op,param) in zip((4,16,28),((10,0x5004,0x29),(10,0x5004,0x5a),(10,0x5004,0x46))):
             r=x[slot:slot+12];header=struct.pack('>8Q',*r[4:12])
             need(r[0]==(port<<48)|(op<<32)|param,'v11 request identity/order mismatch')
             length=r[2]&0xffffffff;kind=r[3]>>56
@@ -98,6 +98,7 @@ def decode(data):
         s0,ares,d0=x[40],x[41],x[42]
         need(s0>>32==0 and ares>>32==0,'v11 storage status words')
         probe_v11=dict(requests=x[1],opened=rc(x[3]>>32),path_bits=pathbits,
+            read_capacity_media_present=bool(pathbits&8),
             device=dict(repo_enum_5_5_ret=of,bus_id=bus,dev_id=dev,
                 event_port=hex(x[50]),irq_connect_status=rc(x[51]),preauth_status=rc(x[52]),
                 dma_region=hex(dma),map_status=rc(x[54]),close_status=closed,

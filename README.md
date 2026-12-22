@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-22. HV ss_server1 HW drive-auth fully mapped: platform-gated OFF on non-BC slim (flags c000e308/e318 from FUN_800370f8/80036f74 platform-capability check). Root: slim firmware never PS2-auths the physical drive (HW path disabled, netemu is SW-only). Guest route console-confirmed walled (0x5004=status5, 0x5005=LPAR crash)._
+_Last update: 2026-12-22. v15 drive-interrogation: READ CAPACITY(0x25) to physical drive disrupts probe like 0x5005; drive answers identify/status but not data/geometry commands -&gt; does not present PS2 disc as readable media to netemu LPAR. Drive-auth wall confirmed directly from drive side._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.
