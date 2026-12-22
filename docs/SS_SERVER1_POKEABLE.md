@@ -358,3 +358,32 @@ modification of the HV/LPAR-profile config so the SW netemu LPAR's drive-setup c
 field is populated (drive-auth granted) -- the only persistent way to change what the SW
 profile's config carries. Brick risk; lv1 signed -> CFW resign. This is the reserved
 stop-and-ask boundary per AGENTS.md.
+
+## v14 console + HV pme_client map (2026-12-22)
+
+CONSOLE (stock restored after each; bad3e45c):
+- v14 probe (0x5004/0x29, 0x5005/0x13, 0x5004/0x46) with live ss_server1 poke
+  phys 0x714710=4800001C (force disc-type check -> always build key): NO snapshot
+  written (neither TERMINAL tick nor shutdown-hook fired); http restored (LPAR
+  died, XMB back, not a hard freeze). Repeated WITHOUT the poke: also NO snapshot.
+  => The guest-LPAR 0x5005 VUART call CRASHES the netemu LPAR mid-setup,
+  independent of the ss_server1 poke. 0x5005 is not deliverable from the netemu
+  guest; the disc-type poke is unreachable via the guest route.
+- Prior v13c snapshot (stale, re-read this session) confirms 0x5004 sub-ops
+  0x29/0x5A/0x46 all DELIVER but return status 5 (header+0x22 = 0x0005).
+- CONCLUSION: guest netemu LPAR cannot complete disc-auth by ANY ss sub-op
+  (0x5004 => status 5 authority reject; 0x5005 => LPAR crash). Guest-vuart route
+  to ss_server1 is exhausted. Lever = HV-side status-5 LAID/authority gate.
+
+HV DATA MAP NAILED (ground truth): code uses lis/addi of data VADDR = phys +
+0x5F0000 (e.g. 0xf0211c computes vaddr 0x6706a0 backed by dump-offset 0x806a0 =
+" drive setup for ps2 failed\n"). Decompile data refs are now trustworthy.
+
+HV PME DRIVE-AUTH CHAIN (all logging-wrapped; strings = pme_client::connect
+diagnostics): FUN_00f146d4 (one-time PME init, guard +0x7878) -> FUN_00f132f4
+(pme_client::connect sequence: reads repo config nodes, logs "try drive auth"
+via FUN_00f01dd8, each step gated by FUN_00edde10 char-return) -> step parsers
+FUN_00f00848/f03cf4/f035b4. No emu-type branch found in 6 levels; emu-type is
+hardware-determined (no EE/GS) per round-8, and netemu would not consume HW
+drive-setup anyway. The productive HV target is the status-5 authority gate on
+the 0x5004 storage-auth service, not the HW drive-setup path.
