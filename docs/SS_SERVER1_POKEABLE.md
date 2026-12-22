@@ -633,3 +633,34 @@ The bus-power effect is untestable by live poke; persistence needs /dev_flash
 (forbidden) or a reload intercept. Pivot to the Cobra objective: make netemu consume
 Cobra's GameOS disc read (bus powered + authed there) rather than powering the bus
 in the netemu LPAR.
+
+## REFRAME (2026-12-22): blocker is AUTH VUART cmd 0x4b, not bus power; session VUART results invalid
+
+Read docs/COBRA_FEEDS_NETEMU_SCOPE.md (should have earlier). Key corrections:
+ - Metadata ATAPI (INQUIRY/GET CONFIG/READ CAPACITY) WORK from the netemu partition
+   (7r-7u) -> the optical bus DOES transfer data. So the unpowered-bus theory is
+   likely NOT the content blocker. READ(10) returns SUCCESS + 0 bytes (buffer keeps
+   the stale INQUIRY placeholder) because the PS2 disc-AUTH never ran.
+ - The auth is a VUART message, not raw ATAPI. softemu ps2_disc_auth (0x8b2bc)
+   builds a 0x70-byte block and sends it via FUN_00042c74(10, block, 0x70) =
+   lv1_write_virtual_uart (163), port 10. The system manager (keys in ss_server3)
+   does the auth and replies. The emulator only asks -> REPLAYABLE from netemu.
+ - EXACT auth block (softemu, PROVEN disasm): +0x00=0x0000face00005000,
+   +0x08=0x0000006000000060, +0x10=0x5005, +0x18=0x5000, +0x38=0 (param_2),
+   +0x39=arg (param_3, =0 for the base call), +0x40(word)=0x4b (param_4=cmd).
+   softemu leaves +0x28/+0x30 = 0/uVar1 (my build_vuart set laid/paid there --
+   4.93 may or may not need them). Reply: status byte @+0x38; if bit 4, 16-byte
+   disc key @+0x40.
+ - COBRA-PROXY DURING PS2 MODE IS BLOCKED: at PS2 launch GameOS/LV2 is torn down
+   for PS2_NE_LPAR, so Cobra is not running to serve reads; only HDD + network are
+   reachable in PS2 mode (DISC_READ_WALL.md).
+
+CRITICAL: my THIS-SESSION VUART results (0x5005 "crash", 0x5004 status 5, SEND KEY
+"disrupt") are SUSPECT -- they hit the snapshot-seed + stuck-console bugs, now
+fixed. They must be RE-TESTED. My 0x5005/0x13 message was also MALFORMED vs the
+softemu auth (+0x38=0x13 instead of 0; needed +0x39=arg, +0x40(word)=0x4b).
+
+NEXT BUILD (v18, Route A'): send the softemu auth VUART (0x5005-type, +0x38=0,
++0x39=0, +0x40=0x4b, port 10, 0x70 bytes) before READ(10), capture the reply
+(status +0x38, key +0x40), then READ(10) LBA 16 -> CD001? Test with the FIXED
+pipeline (seed file, clean XMB, verify http drops).
