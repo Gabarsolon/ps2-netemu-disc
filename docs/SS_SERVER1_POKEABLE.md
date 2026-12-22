@@ -609,3 +609,27 @@ fault still reaches write_snapshot. Then re-test: bus-power poke + probe, read
 whether READ(10) returns CD001 once the bus is powered. The bus-power poke is the
 pinned primary lever and it persists; the blocker now is probe publish reliability
 with a physical disc inserted.
+
+## PROBE PIPELINE FIXED + bus-power poke reverts (2026-12-22)
+
+ROOT of the "no snapshot" confusion (two bugs, both procedural):
+ 1. The console was STUCK/black from running tests without restarting between them,
+    so netemu never launched (http never dropped). Fix: restart to clean XMB first;
+    never launch STOCK netemu (can't auto-return -> stuck).
+ 2. write_snapshot (owned.c ~512) opens /tmp/netemu_owned_snapshot.bin WITHOUT
+    create and only writes if it is already 65536 bytes (stock_ufs_stat statbuf[5]).
+    I was DELETING it before each run -> no file -> no write. Fix: SEED a 65536-byte
+    file, never delete; detect freshness by content (OWNSEC1 magic), as run_test does.
+
+With both fixed, v17 (INQUIRY+READ10, no SEND KEY) writes a valid snapshot:
+bus 4 dev 2 opened, READ(10) read_status 0, data8 = 0x058000339b placeholder
+(baseline, bus unpowered). CONSOLE-VALID at last.
+
+Bus-power poke tested correctly: seed + poke.lv1?7912e4=C0005F18 + launch. Result:
+data8 still placeholder AND the byte read back C0005C18 (REVERTED). So the live XMB
+bus-power poke does NOT survive the transition -- LV1 reloads sysmgr_ss before it
+calls vtable+0xc0. (The earlier "poke persists" was a no-launch stuck-console run.)
+The bus-power effect is untestable by live poke; persistence needs /dev_flash
+(forbidden) or a reload intercept. Pivot to the Cobra objective: make netemu consume
+Cobra's GameOS disc read (bus powered + authed there) rather than powering the bus
+in the netemu LPAR.
