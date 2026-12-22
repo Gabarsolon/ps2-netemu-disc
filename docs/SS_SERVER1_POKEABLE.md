@@ -860,3 +860,22 @@ the netemu session runs)? This hinges on whether VSH retains drive access during
 PS2 mode (drive may be owned by PS2_NE_LPAR then). Testing it needs Cobra/LV2
 instrumentation (attempt read_real_disc during a PS2 session, log the result).
 That is the remaining concrete step for the chosen path; the netemu-side is closed.
+
+## CORRECTION: drive IS reachable in PS2 mode; gate is auth; LV2 can auth (2026-12-22)
+
+The DISC_READ_WALL "only HDD+network reachable in PS2 mode" is imprecise. The netemu
+probe (in PS2 mode) opens the optical node (of=1) and INQUIRY/metadata succeed -- so
+the optical drive IS reachable during PS2 mode. What is withheld is CONTENT, gated by
+the PS2 disc-AUTH. The netemu LPAR cannot auth (status 5, HV partition gate, proven
+v18/v20). But LV2/Cobra CAN auth (emu_disc_auth func 0x5004 runs in authorized VSH
+context) and LV2 is alive during PS2 mode (it serves netiso/proxy reads). v19 proved
+the netemu LPAR's own read stays placeholder even replicating Cobra's exact
+lv1_storage_read -- the GameOS auth does not apply to the netemu LPAR's reads.
+
+VIABLE PATH (LV2 auths + serves): have the authorized LV2/Cobra context read the
+authed drive (read_real_disc) during the PS2 session and serve the sectors to the
+netemu via Cobra's proxy/command-port (process_read_disc_cmd / discfile_proxy). The
+netemu reads the "ISO" via the proxy; the authed LV2 server reads the live drive.
+DECISIVE UNTESTED FACT: does read_real_disc (lv1_storage bus 4) work from the LV2
+context DURING a PS2 session (drive reachable+authed there)? Needs LV2 instrumentation
+(hook Cobra's dispatch to attempt read_real_disc during a session + log). Building it.
