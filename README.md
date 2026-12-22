@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-22. BREAKTHROUGH: HW drive-auth is a direct /dev/rbd0 ATAPI 0xA3 SECURITY handshake (not EE/GS, not platform-gated; flags live-verified enabled). Probe sends ATAPI directly, bypassing status-5 SS wall. Next: replicate INQUIRY-&gt;0xA3-&gt;READ(10) from netemu LPAR._
+_Last update: 2026-12-22. v16 console: direct SEND KEY 0xA3 from netemu LPAR disrupts disc-init (no snapshot), like READ CAPACITY/0x5005 -- opcode class, not encoding (v15 used proven data-in). Drive accepts auth only in GameOS/ss_server1 context. Refined lever: GameOS-context auth + persistence across transition._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

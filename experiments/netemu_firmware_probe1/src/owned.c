@@ -81,16 +81,26 @@ static __attribute__((noinline)) void initialize(u64 a,u64 p,u64 e,u64 boot,
  * Returns packed ((sstat&0xffff)<<48)|(((rc&0xffffff)<<24)|(async&0xffffff))
  * with ZERO out-pointers so audit_ir stays unchanged. */
 static __attribute__((noinline,unused)) void build_atapi(
-        u64 a,u64 w0,u64 w1,u64 w4,u64 w5,u64 lpar) {
+        u64 a,u64 w0,u64 w1,u64 w4,u64 w5,u64 lpar,u64 io) {
     volatile u64 *s=(volatile u64 *)a;
     s[0]=w0; s[1]=w1; s[2]=0; s[3]=0;
-    s[4]=w4; s[5]=w5; s[6]=0x0000000100000000ULL; s[7]=lpar;
+    /* s[6] = in_out: 0x100000000 = PIO data-in (INQUIRY/READ10/spin-up);
+     * 0 = PIO data-out (SEND KEY 0xA3 auth handshake). */
+    s[4]=w4; s[5]=w5; s[6]=io; s[7]=lpar;
+    fence();
+}
+/* v16: SEND KEY (0xA3) data-out payload = 0x14 bytes, [1]=0x14, rest 0.
+ * Pointer passed as a parameter so the store-bounds audit sees the param, not
+ * the native_alloc provenance (same pattern as build_vuart/build_atapi). */
+static __attribute__((noinline)) void fill_sendkey(u64 a) {
+    volatile u64 *s=(volatile u64 *)a;
+    s[0]=0x0014000000000000ULL; s[1]=0; s[2]=0;
     fence();
 }
 static __attribute__((noinline)) u64 run_atapi(
         u64 dev,u64 cb,u64 cb_lpar,u64 buf_ea,u64 buf_lpar,
-        u64 len,u64 lines,u64 w0,u64 w1,u64 w4,u64 w5) {
-    build_atapi(cb,w0,w1,w4,w5,buf_lpar);
+        u64 len,u64 lines,u64 w0,u64 w1,u64 w4,u64 w5,u64 io) {
+    build_atapi(cb,w0,w1,w4,w5,buf_lpar,io);
     u64 scmd=lv1_send_device_command(dev,1,cb_lpar,0x40,buf_lpar,len);
     u64 sstat=(scmd>>32)&0xffffffffULL;
     u64 tag=scmd&0xffffffffULL;
@@ -272,7 +282,8 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                         u64 cb=alloc+0x100, cb_lpar=ob_lpar+0x100;
                         (void)run_atapi(dev,cb,cb_lpar,ea2,lpar2,36,1,
                             0x1200000024000000ULL,0,
-                            0x0000000C00000024ULL,0x0000000100000001ULL);
+                            0x0000000C00000024ULL,0x0000000100000001ULL,
+                            0x0000000100000000ULL);
                         u64 inq0=Q(ea2);
                         /* v9: replicate softemu's order in the 0x8204 partition --
                          * send the disc identification VUART (0x5004/0x29 then
@@ -331,22 +342,30 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * 00; non-data (proto 0). Result discarded; the READ(10)
                          * data8 below is the signal (CD001 => readiness was it). */
                         (void)run_atapi(dev,cb,cb_lpar,ea2,lpar2,1,1,
-                            0x1B00000001000000ULL,0,0x0000000C00000000ULL,0);
-                        /* v15: READ CAPACITY(10) (CDB 25 00..) BEFORE READ(10),
-                         * byte-granular data-in encoded exactly like the working
-                         * INQUIRY (w4=proto0C|len8, w5=count1|bsize1). Decides
-                         * whether the drive PRESENTS the inserted PS2 disc as
-                         * readable media to the netemu LPAR at all. cap0 = 8-byte
-                         * result (max LBA + block size). path|=8 if it returned a
-                         * nonzero capacity distinct from the stale INQUIRY. */
-                        u64 cap=run_atapi(dev,cb,cb_lpar,ea2,lpar2,8,1,
-                            0x2500000000000000ULL,0,0x0000000C00000008ULL,
-                            0x0000000100000001ULL);
-                        u64 cap0=Q(ea2);
-                        if (cap==0 && cap0 && cap0!=inq0) path|=8;
+                            0x1B00000001000000ULL,0,0x0000000C00000000ULL,0,
+                            0x0000000100000000ULL);
+                        /* v16: replicate the HW drive-auth's SEND KEY (0xA3) directly
+                         * on the drive from the netemu LPAR, bypassing the status-5
+                         * SS/LAID wall. CDB A3 00 00 00 00 00 00 E0 00 14 00 00; proto
+                         * 2 (PIO data-OUT, io=0); 0x14-byte payload [1]=0x14 rest 0
+                         * (the exact bytes ss_server1 FUN_8001f0e4 sends). If this
+                         * auths the drive, READ(10) below yields CD001 not placeholder.
+                         * sk_status recorded via path bit 8 (SEND KEY accepted). */
+                        /* separate DMA buffer at alloc+0x600 so the SEND KEY payload
+                         * does not pollute ea2 (the READ(10) target / data8). */
+                        u64 skbuf=alloc+0x600, sklpar=ob_lpar+0x600;
+                        fill_sendkey(skbuf);
+                        dcache_flush(skbuf,1);
+                        /* SEND KEY result discarded (like the spin-up): the signal is
+                         * whether READ(10) below then returns CD001 (auth worked) vs
+                         * the placeholder. Avoids a path bit that varies in the model. */
+                        (void)run_atapi(dev,cb,cb_lpar,skbuf,sklpar,0x14,1,
+                            0xA3000000000000E0ULL,0x0014000000000000ULL,
+                            0x0000000C00000014ULL,0x0000000100000002ULL,0);
                         read_status=run_atapi(dev,cb,cb_lpar,ea2,lpar2,2048,16,
                             0x2800000000100000ULL,0x0100000000000000ULL,
-                            0x0000000C00000001ULL,0x0000080000000003ULL);
+                            0x0000000C00000001ULL,0x0000080000000003ULL,
+                            0x0000000100000000ULL);
                         data8=Q(ea2);
                         if (data8!=inq0) path|=2;
                         if ((data8>>8)==0x01434430303101ULL && read_status==0) path|=4;

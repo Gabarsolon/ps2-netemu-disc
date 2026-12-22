@@ -512,3 +512,30 @@ data-OUT direction encoding in the HV ATAPI descriptor (build_atapi s[6], curren
 value (try s[6]=2<<32 or 0, or RE lv1_storage_send_device_command descriptor), then
 build the probe: INQUIRY -> SEND KEY(0xA3 data-out 0x14) -> READ(10), issued direct
 to the drive from the netemu LPAR, report CD001 vs placeholder.
+
+## v16 console: direct SEND KEY from netemu LPAR disrupts (2026-12-22)
+
+v16 probe: INQUIRY -> SEND KEY (0xA3, CDB A3 00 00 00 00 00 00 E0 00 14 00 00,
+proto 2 PIO data-out via build_atapi io=0, 0x14-byte payload in a separate DMA
+buffer alloc+0x600) -> READ(10). Build PASS, 220/220 validator PASS (sha
+e2040d4c). Console: NO snapshot written (http restored, drive/disc-init disrupted),
+same as v14 (0x5005) and v15 (READ CAPACITY 0x25).
+
+Command-class pattern now firm (physical drive, netemu LPAR):
+ - TOLERATED: INQUIRY 0x12, START STOP UNIT 0x1B, READ(10) 0x28 (-> placeholder).
+ - DISRUPT (no snapshot): READ CAPACITY 0x25, SEND KEY 0xA3, VUART 0x5005.
+v15 READ CAPACITY used the PROVEN data-in encoding, so disruption is the OPCODE
+CLASS, not direction/encoding. The guest forwards lv1_send_device_command (248)
+for every CDB alike, so the guest kernel is not filtering -- the DRIVE rejects
+geometry/security commands in the netemu-LPAR context and that breaks disc-init.
+
+CONCLUSION: the drive accepts the SEND KEY auth only in the GameOS/ss_server1
+context, not from the running netemu emulator LPAR. Direct replication from the
+guest is out. REFINED LEVER: trigger ss_server1's drive-auth (SEND KEY) in GameOS
+context (authorized LAID, drive accepts it) with the PS2 disc inserted, BEFORE the
+netemu launch, and preserve the drive's authenticated state across the GameOS->
+netemu transition. Open questions: (a) does GameOS already run the SEND KEY auth on
+PS2-disc insert (XMB shows the PS2 icon) or only read it as DVD? (b) does the drive
+firmware's auth state survive the LPAR transition, or is it reset? Next: trace the
+GameOS path that calls ss_server1 0x5004 on disc insert, and whether a live poke can
+invoke it / keep its result live into the netemu session.

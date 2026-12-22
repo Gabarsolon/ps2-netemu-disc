@@ -146,7 +146,8 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
                         # probe result slots (176/184/192) and the probe 7j ATAPI command
                         # block scratch (alloc+0x100 .. +0x138, 8 words) -- both are owned-RW
                         # stores the probe makes after acquiring the block.
-                        probe_slot=(off in (176,184,192) or 0x100<=off<=0x1a8 or 0x200<=off<=0x238 or 0xc00<=off<0xe00) and width==8
+                        # v16: SEND KEY payload prefill at the separate DMA buffer alloc+0x600 (3 words).
+                        probe_slot=(off in (176,184,192) or 0x100<=off<=0x1a8 or 0x200<=off<=0x238 or 0x600<=off<0x618 or 0xc00<=off<0xe00) and width==8
                         assert not native and self.native_return is not None and (probe_slot or not self.irq&0x8000)
                         self.heapwrites+=1
                     if a==REASON:
@@ -519,6 +520,9 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             # check_async_status poll) before READ(10) = 20.
             # v15 adds one READ CAPACITY(10) run_atapi (1 send + 1 poll) = 22.
             assert getattr(m,"sc1_calls",0)==22 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
+            # v16: SEND KEY uses a separate DMA buffer (alloc+0x600), so ea2/data8
+            # stays clean; path=1 in the model (data8==inq0, SEND KEY sk!=0). On real
+            # hardware the console snapshot carries the true SEND KEY status + READ(10).
             assert q[42]==1 and q[47:53]==(0x30700d0,0x949cb8,3,0,0,0)
             assert q[62:]==(0,0), tuple(map(hex,q[62:]))
             records=struct.unpack('>64Q',m.sectors[1])

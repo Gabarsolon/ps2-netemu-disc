@@ -1,6 +1,6 @@
 {
   "updated": "2026-12-22",
-  "note": "BREAKTHROUGH: HW drive-auth is a direct /dev/rbd0 ATAPI 0xA3 SECURITY handshake (not EE/GS, not platform-gated; flags live-verified enabled). Probe sends ATAPI directly, bypassing status-5 SS wall. Next: replicate INQUIRY->0xA3->READ(10) from netemu LPAR.",
+  "note": "v16 console: direct SEND KEY 0xA3 from netemu LPAR disrupts disc-init (no snapshot), like READ CAPACITY/0x5005 -- opcode class, not encoding (v15 used proven data-in). Drive accepts auth only in GameOS/ss_server1 context. Refined lever: GameOS-context auth + persistence across transition.",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",
