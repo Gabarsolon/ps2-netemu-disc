@@ -588,3 +588,24 @@ This makes PS2_NE_LPAR power the optical PCI bus like PS2_SW_LPAR, so the drive 
 transfer sector data in the netemu LPAR. Reboot-recoverable. Must be live when
 sysmgr_ss runs the LPAR setup (transition time); open question whether LV1 reloads
 before +0xc0 is called (as ss_server1 pokes reverted) -- the console test decides.
+
+## v17 bus-power console test: poke PERSISTS, but probe won't publish (2026-12-22)
+
+Applied the bus-power poke (phys 0x7912e4 C0005C18->C0005F18) and launched.
+KEY: the poke HELD after the launch (read back C0005F18) -- unlike ss_server1
+pokes, the sysmgr_ss PS2_NE_LPAR vtable patch PERSISTS across the transition.
+
+But: no snapshot written, WITH or WITHOUT the poke (v17 = tolerated commands only,
+no SEND KEY). v14-v17 all fail to publish. The common factor is the probe opening
+the PHYSICAL optical drive (lv1_open_device bus 4,2) while the PS2 disc (SCES_549.41)
+is inserted in the unpowered-bus netemu LPAR -> drive-access fault (P0I Southbridge)
+before the snapshot timer/publish. So the bus-power read effect is UNTESTED: the
+probe cannot report a result with a real disc in the drive. (The stale v13c snapshot
+that DID publish was from an earlier session / drive state.)
+
+NEXT: make the probe publish despite the drive-access fault -- flush the snapshot
+BEFORE the drive open (capture vuart/early facts), or guard the drive open so a
+fault still reaches write_snapshot. Then re-test: bus-power poke + probe, read
+whether READ(10) returns CD001 once the bus is powered. The bus-power poke is the
+pinned primary lever and it persists; the blocker now is probe publish reliability
+with a physical disc inserted.

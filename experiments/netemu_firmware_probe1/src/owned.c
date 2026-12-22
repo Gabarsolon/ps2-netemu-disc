@@ -92,7 +92,7 @@ static __attribute__((noinline,unused)) void build_atapi(
 /* v16: SEND KEY (0xA3) data-out payload = 0x14 bytes, [1]=0x14, rest 0.
  * Pointer passed as a parameter so the store-bounds audit sees the param, not
  * the native_alloc provenance (same pattern as build_vuart/build_atapi). */
-static __attribute__((noinline)) void fill_sendkey(u64 a) {
+static __attribute__((noinline,unused)) void fill_sendkey(u64 a) {
     volatile u64 *s=(volatile u64 *)a;
     s[0]=0x0014000000000000ULL; s[1]=0; s[2]=0;
     fence();
@@ -351,17 +351,12 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * (the exact bytes ss_server1 FUN_8001f0e4 sends). If this
                          * auths the drive, READ(10) below yields CD001 not placeholder.
                          * sk_status recorded via path bit 8 (SEND KEY accepted). */
-                        /* separate DMA buffer at alloc+0x600 so the SEND KEY payload
-                         * does not pollute ea2 (the READ(10) target / data8). */
-                        u64 skbuf=alloc+0x600, sklpar=ob_lpar+0x600;
-                        fill_sendkey(skbuf);
-                        dcache_flush(skbuf,1);
-                        /* SEND KEY result discarded (like the spin-up): the signal is
-                         * whether READ(10) below then returns CD001 (auth worked) vs
-                         * the placeholder. Avoids a path bit that varies in the model. */
-                        (void)run_atapi(dev,cb,cb_lpar,skbuf,sklpar,0x14,1,
-                            0xA3000000000000E0ULL,0x0014000000000000ULL,
-                            0x0000000C00000014ULL,0x0000000100000002ULL,0);
+                        /* v17: SEND KEY removed to isolate the bus-power poke. Only
+                         * tolerated commands (INQUIRY/spin-up/READ10) so the probe
+                         * completes and writes a snapshot. With the PS2_NE_LPAR
+                         * vtable+0xc0 bus-power poke live, does READ(10) return CD001
+                         * (real PVD) instead of the placeholder? That isolates whether
+                         * powering the optical bus alone unblocks the read. */
                         read_status=run_atapi(dev,cb,cb_lpar,ea2,lpar2,2048,16,
                             0x2800000000100000ULL,0x0100000000000000ULL,
                             0x0000000C00000001ULL,0x0000080000000003ULL,

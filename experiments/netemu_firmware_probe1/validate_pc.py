@@ -518,8 +518,8 @@ def run_suite(pyghidra,EmulatorHelper,ConsoleTaskMonitor,BigInteger):
             # v11 adds the third VUART request (0x5004/0x46): +1 write, +1 read = 18 HV calls.
             # v13b adds one START STOP UNIT run_atapi (1 send_device_command + 1
             # check_async_status poll) before READ(10) = 20.
-            # v15 adds one READ CAPACITY(10) run_atapi (1 send + 1 poll) = 22.
-            assert getattr(m,"sc1_calls",0)==22 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
+            # v17: SEND KEY removed (bus-power isolation) -> back to 20.
+            assert getattr(m,"sc1_calls",0)==20 and m.calls.count('repo_enum')==1 and m.calls.count('repo_devid')==1 and m.calls.count('repo_busid')==1, (getattr(m,"sc1_calls",0),m.calls)
             # v16: SEND KEY uses a separate DMA buffer (alloc+0x600), so ea2/data8
             # stays clean; path=1 in the model (data8==inq0, SEND KEY sk!=0). On real
             # hardware the console snapshot carries the true SEND KEY status + READ(10).
