@@ -572,3 +572,19 @@ REPLICATION OPTIONS (Cobra-faithful, in scope):
     power needed; the heavy part is a netemu->GameOS read channel.
 NEXT: pin the bus-power step PS2_SW_LPAR performs that PS2_NE_LPAR skips (docs P0I),
 and whether a live poke / netemu patch can power the optical bus in the netemu LPAR.
+
+## BUS-POWER POKE PINNED: PS2_NE_LPAR vtable+0xc0 (2026-12-22)
+
+The primary blocker (netemu LPAR optical bus unpowered) is a ONE-WORD live poke.
+sysmgr_ss PS2_NE_LPAR vtable (va 0x8003e220) method +0xc0 is the PCI-bus power-on;
+NE stubs it (OPD 0xc0005c18 -> code 0x8001dad8 = li r3,1; blr), SW calls the real
+power-on (code 0x8001decc, OPD 0xc0005f18).
+
+Live location (sysmgr_ss in LV1 dump; dump-offset == poke.lv1 phys addr):
+ - NE vtable 0x8003e220 uniquely at dump-off 0x791220 (anchored by first 5 OPDs).
+ - vtable+0xc0 at phys 0x7912e0, u64 = 0x00000000C0005C18 (low word 0x7912e4 = C0005C18).
+POKE: poke.lv1?7912e4=C0005F18  (stub OPD -> power-on OPD 0xc0005f18 -> 0x8001decc).
+This makes PS2_NE_LPAR power the optical PCI bus like PS2_SW_LPAR, so the drive can
+transfer sector data in the netemu LPAR. Reboot-recoverable. Must be live when
+sysmgr_ss runs the LPAR setup (transition time); open question whether LV1 reloads
+before +0xc0 is called (as ss_server1 pokes reverted) -- the console test decides.
