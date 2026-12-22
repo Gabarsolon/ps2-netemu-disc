@@ -2,6 +2,18 @@
 
 Project: make the PS3 slim's PS2 emulator (`ps2_netemu.self`) **play a PS2 disc straight from the Blu-ray/DVD drive**, no copy to the HDD. Plug in a PS2 disc, start it from the XMB, play.
 
+**Primary objective (owner, 2026-12-22): replicate COBRA's disc-read approach.**
+Cobra already makes the inserted physical PS2 disc readable on GameOS — proven
+live: `/dev_bdvd` mounts the PS2 disc's full filesystem and `SYSTEM.CNF` reads
+`BOOT2 = cdrom0:\SCES_549.41;1` (a Buzz PS2 disc) straight from the Blu-ray drive.
+Cobra (`storage_ext`, syscall intercepts) handles the physical-disc read/auth in
+GameOS context. The goal is to replicate that same mechanism so `ps2_netemu.self`
+reads the disc the way Cobra does — NOT to re-implement the SS/ss_server1 drive-auth
+from scratch, and NOT to read it from the netemu LPAR's raw `lv1_storage` (which
+returns the unauthenticated placeholder). Study `local_only/cobra_storage_ext.c`
+and Cobra's disc path; make netemu consume Cobra's authenticated disc access. See
+[[send-key-drive-auth]] and docs/SS_SERVER1_POKEABLE.md.
+
 Owner: Gabarsolon (hobbyist, own console, own discs). Console: PS3 slim CECH-25xx, CFW Evilnat 4.93 + Cobra, webMAN MOD 1.47.48, PS3 at `192.168.0.169`. Everything is the owner's own accessory/compatibility hobby work on their own hardware.
 
 ## Scope and authorization (read first)
