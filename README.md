@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-22. Bus-power poke (PS2_NE_LPAR vtable+0xc0, phys 0x7912e4) PERSISTS across the transition (unlike ss_server1). But probe won't publish a snapshot with the physical PS2 disc inserted (drive-access fault, unpowered bus) -- bus-power read effect untested. Next: make probe publish despite drive fault (early flush)._
+_Last update: 2026-12-22. v18 VALID (fixed pipeline): softemu auth 0x5005/0x4b replayed from netemu -&gt; status 5 (caller-authority reject), READ(10) placeholder. Confirmed real wall: netemu PS2_NE_LPAR not authorized for disc-auth service (softemu PS2_SW_LPAR is). Next: test if message laid/paid vs HV caller-id sets status 5._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

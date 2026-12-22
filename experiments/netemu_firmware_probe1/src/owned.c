@@ -149,8 +149,11 @@ static __attribute__((noinline)) u64 vuart_auth(
     u64 req=a+0x140, rep=a+0x200;
     /* ss_server1 8001cd54 reads the 5004 u64 at body+28 = wire+38.
      * 5005 instead treats wire+38 as the start of its structured payload. */
-    build_vuart(req,op,op==0x5005?(param<<48):param,
-        op==0x5005?0x0000004B00000000ULL:0);
+    /* v18: 0x5005 is the softemu ps2_disc_auth message (FUN_0008b2bc): +0x38=0,
+     * +0x39=arg(0), +0x40 word = cmd (param, 0x4b). laid/paid at +0x28/+0x30 kept
+     * (4.93 SS transport checks the caller id). 0x5004 unchanged (param at +0x38). */
+    build_vuart(req,op,op==0x5005?0ULL:param,
+        op==0x5005?((param&0xffULL)<<32):0);
     u64 request_size=op==0x5004?0x40:0x70;
     u64 wr=lv1_write_virtual_uart(port,ob_lpar+0x140,request_size);
     u64 tot=0, last=0, kind=1;
@@ -310,7 +313,13 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * no snapshot written, http restored). Revert to the
                          * non-crashing 0x5004/0x5A cache status-read so the probe
                          * completes and the drive interrogation below runs. */
-                        (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x5a,alloc+0xc80);
+                        /* v18 Route A': the REAL PS2 disc-auth. softemu ps2_disc_auth
+                         * sends 0x5005-type cmd 0x4b over VUART port 10 to the system
+                         * manager (keys in ss_server3); reply status byte @+0x38, bit 4
+                         * => 16-byte disc key @+0x40, and the drive becomes readable.
+                         * Replay it here, then READ(10) below checks for CD001. The
+                         * reply +0x38 is captured as this record's flags field. */
+                        (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x4b,alloc+0xc80);
                         /* v11: 0x29 (reset+cleankey) left region 0 a placeholder
                          * and 0x5004/0x29 returned status 5. Now issue the real
                          * drive AUTHENTICATE param 0x46 (Authenticate BD Drive)

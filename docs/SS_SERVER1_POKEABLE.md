@@ -664,3 +664,25 @@ NEXT BUILD (v18, Route A'): send the softemu auth VUART (0x5005-type, +0x38=0,
 +0x39=0, +0x40=0x4b, port 10, 0x70 bytes) before READ(10), capture the reply
 (status +0x38, key +0x40), then READ(10) LBA 16 -> CD001? Test with the FIXED
 pipeline (seed file, clean XMB, verify http drops).
+
+## v18 VALID console result (fixed pipeline): auth 0x5005/0x4b -> status 5
+
+First VALID auth-replay test (seed file + clean XMB + http-drop verified). v18 sends
+the softemu ps2_disc_auth message (0x5005-type, +0x38=0, +0x40 word=0x4b, laid/paid
+kept) as the middle VUART, then READ(10). Snapshot WRITTEN (OWNSEC1), decoded:
+ - 0x5004/0x29 -> status 0x5
+ - 0x5005/0x4b (THE AUTH) -> status 0x5, result "timeout" (got a 0x38 error reply
+   with status 5, not the 0x70 auth reply)
+ - 0x5004/0x46 -> status 0x5
+ - READ(10) -> placeholder 0x058000339b (no content, consistent with auth rejected)
+
+CONFIRMED (not a seed/stuck artifact): the netemu guest LPAR (PS2_NE_LPAR) gets
+status 5 on the disc-auth service for BOTH 0x5004 sub-ops AND the real 0x5005/0x4b
+auth. The caller-authority gate rejects the netemu LPAR; softemu's PS2_SW_LPAR is
+authorized (it replays the same auth and reads discs). This is the real wall.
+
+Open discriminator (one probe): is status 5 set from the HV-known caller LPAR id
+(unforgeable -> wall) or from the message laid/paid (s[5]/s[6], tractable)? Try the
+auth with laid/paid = 0 or the SW LPAR's ids; if status stays 5 regardless, the gate
+uses the real caller partition and only a PS2_SW_LPAR context (or an HV-core gate
+patch) can pass it.
