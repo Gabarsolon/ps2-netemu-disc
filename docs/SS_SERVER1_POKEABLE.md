@@ -788,3 +788,25 @@ Decisive still-untested discriminator: does read_real_disc actually work during 
 mode (is the drive reachable by the serving context then)? If NO, copy-free needs
 the persistent bus-power patch (/dev_flash, forbidden, owner's call) or a reload
 intercept. If YES (drive stays reachable), only the Cobra mod (1) is needed.
+
+## CAREFUL CORRECTION (2026-12-22): bus-power poke changes NOTHING; gate is AUTH
+
+Before investing in the reload-intercept for bus-power, disambiguated it with the
+FIXED pipeline: ran v19 WITH the bus-power poke (0x7912e4=C0005F18) and compared
+the snapshot field-by-field to v19 WITHOUT the poke (run_v19.bin vs run_v19_poke.bin).
+Result: the ONLY 11 differing 8-byte fields are timestamps/cycle-counters
+(OWN1 markers, 0x676exxxx clocks). EVERY drive field is IDENTICAL:
+storage_read_status=0, async_result=0, async_status=0, data8=0x058000339b
+placeholder, first8 identical. So the bus-power poke has NO observable effect on
+the drive read -- whether it is live during the session or reverts, bus power is
+NOT what gates the content.
+
+Therefore the reload-intercept for bus-power (sysmgr_ss vtable+0xc0) would be WASTED
+effort. The content gate is the PS2 disc-AUTH: metadata ATAPI (INQUIRY) works, but
+READ(10) content is withheld because the netemu LPAR is not authenticated -- v18
+proved the auth VUART (0x5005/0x4b) returns status 5 (caller-authority reject) from
+the netemu LPAR. Cobra reads the disc in GameOS because GameOS authed it; the netemu
+LPAR needs that auth and the status-5 gate blocks it.
+
+REAL LEVER: the status-5 caller-authority gate on the disc-auth service (or making
+the GameOS auth state persist/apply to the netemu LPAR). NOT bus power.
