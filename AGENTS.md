@@ -170,3 +170,12 @@ purchased or tested during that discussion.
   HTTP go offline then return; the on-HDD snapshot file is the ground truth that
   a clean PS2 run completed. **Confirm the console is actually OFF (HTTP down AND
   low wattage, or owner says so) BEFORE any smart-plug cycle.**
+- **No snapshot written does NOT mean the probe's drive logic failed.** It usually
+  means the console FROZE or `ps2_netemu` never launched at all. Verify the launch
+  happened BEFORE interpreting a missing snapshot: HTTP must go OFFLINE during the
+  run (netemu took over) then return; `ps3_auto.py grab` must show the game/netemu,
+  not a black/XMB screen (`mean<10` = black = not launched/stuck). `play.ps3`
+  returning 200 only means webMAN ACCEPTED the request, NOT that netemu booted. If
+  HTTP never dropped and the screen is black, the game did not launch — fix the
+  launch (disc state, carrier, mount), do not blame the probe or draw drive/bus
+  conclusions from the missing snapshot.
