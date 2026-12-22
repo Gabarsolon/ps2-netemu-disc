@@ -23,7 +23,7 @@ Built on what the [Buzz! Bridge](https://github.com/Gabarsolon/buzz-bridge) proj
 | Level 3: playable (read-ahead, CD/DVD, dual layer) | 10% | `░░░░░░░░░░` 0% |
 | Level 4: usable (app, stub ISO, configs, no-disc messages) | 10% | `░░░░░░░░░░` 0% |
 
-_Last update: 2026-12-20. HV drive-auth traced ~30 fns: it is CONFIG/PROFILE-driven (FUN_00f02aa0 serializes ps2 drive-setup only when config+0x2c!=0; set for HW/GX, 0 for SW netemu). No pokeable per-emu-type code branch -- the decision is the LPAR profile, which routes back to the closed Mechanism A (non-BC slim hardwired to SW). Only remaining lever = /dev_flash HV-config patch (hard boundary, needs owner OK)_
+_Last update: 2026-12-22. v14 console: guest 0x5005 faults from netemu LPAR (no snapshot); 0x5004 routes status 5. Guest vuart-&gt;ss_server1 blocked by HV transport. Pivot to HV emu-type config gate (+0x2c)._
 <!-- progress:end -->
 
 The progress block above is generated: edit `docs/progress.json` (or run `python -I tools/update_progress.py --note "..." --set "Level 1=50"`) after every iteration, then commit and push.

@@ -629,6 +629,22 @@ def linux_main(args):
             radio.close()
 
 
+def native_main(args):
+    """Drive the dongle directly on Windows through its WinUSB/libusbK binding,
+    with no WSL hop. The shared PyUSB worker (linux_main) runs in this process,
+    so a --serve session reads this process's stdin and writes its stdout exactly
+    as the WSL path did. The worker restores the radio identity in its finally."""
+    from ps3_bt_power import _exclusive_radio
+    log_path = ROOT / 'local_only' / 'logs' / ('bt_controller_native_' +
+               datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '.log')
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with _exclusive_radio():
+        print('Native Windows raw-USB backend (WinUSB/libusbK, no WSL).', flush=True)
+        linux_main(args)
+    print('Controller diagnostic log:', log_path)
+    return 0
+
+
 def windows_main(args):
     from ps3_bt_power import (DISTRO, _exclusive_radio, ensure_backend, _run, _decode,
                               _linux_worker_path, _worker)
@@ -674,6 +690,11 @@ def main():
                         help='HCI default link policy before paging (0x0005 = role switch + sniff, 0 = old behavior)')
     parser.add_argument('--serve', action='store_true',
                         help='keep the pad connected and read PRESS/DOWN/UP/STICK/RELEASE/QUIT lines on stdin')
+    backend = parser.add_mutually_exclusive_group()
+    backend.add_argument('--native', action='store_true',
+                         help='Windows: drive the dongle directly via its WinUSB/libusbK binding (no WSL)')
+    backend.add_argument('--wsl', action='store_true',
+                         help='Windows: force the WSL raw-USB backend')
     args = parser.parse_args()
     if not 0 <= args.link_policy <= 0x000F:
         parser.error('link policy must be 0..0x000F')
@@ -681,6 +702,11 @@ def main():
     if not 5 <= args.seconds <= limit or not 0.05 <= args.duration <= 3:
         parser.error(f'Use 5..{limit} seconds and a button duration of 0.05..3 seconds')
     if sys.platform == 'win32':
+        from ps3_bt_probe import windows_native_usb_ready
+        # Prefer the native binding when present; fall back to WSL otherwise so
+        # the proven recovery pad keeps working until the WinUSB driver is set up.
+        if args.native or (not args.wsl and windows_native_usb_ready()):
+            return native_main(args)
         return windows_main(args)
     if not sys.platform.startswith('linux'):
         raise ProbeError('Controller backend requires Windows + WSL or Linux')

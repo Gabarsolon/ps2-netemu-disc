@@ -120,6 +120,14 @@ def _worker(path, mode, log):
                  'python3', '-B', path, mode], log, timeout=outer).returncode
 
 
+def _native_worker(mode, log):
+    """Run the shared PyUSB worker directly on Windows (no WSL). The wake worker
+    restores the radio identity in its own finally; wake()/prepare() also run a
+    --restore-only pass afterward, so a deadline kill is still recovered."""
+    outer = 95 if mode == '--wake' else 20
+    return _run([sys.executable, '-B', str(WORKER), mode], log, timeout=outer).returncode
+
+
 @contextmanager
 def _exclusive_radio():
     # An OS-held byte lock releases even if this frontend exits unexpectedly.
@@ -155,13 +163,21 @@ def wake() -> bool:
             if sys.platform != 'win32':
                 raise BackendError('Use this frontend from Windows')
             with _exclusive_radio():
-                ensure_backend(log)
-                worker_path = _linux_worker_path(log)
+                from ps3_bt_probe import windows_native_usb_ready
+                native = windows_native_usb_ready()
+                if native:
+                    log.write(b'BACKEND native WinUSB/libusbK (no WSL)\n')
+                    log.flush()
+                    run_worker = lambda mode: _native_worker(mode, log)
+                else:
+                    ensure_backend(log)
+                    worker_path = _linux_worker_path(log)
+                    run_worker = lambda mode: _worker(worker_path, mode, log)
                 try:
-                    success = _worker(worker_path, '--wake', log) == 0
+                    success = run_worker('--wake') == 0
                 finally:
                     try:
-                        restored = _worker(worker_path, '--restore-only', log) == 0
+                        restored = run_worker('--restore-only') == 0
                     except (BackendError, OSError) as exc:
                         restored = False
                         log.write(('RESTORE ERROR ' + str(exc) + '\n').encode())
@@ -194,9 +210,15 @@ def prepare() -> bool:
             if sys.platform != 'win32':
                 raise BackendError('Use this frontend from Windows')
             with _exclusive_radio():
-                ensure_backend(log)
-                worker_path = _linux_worker_path(log)
-                success = _worker(worker_path, '--restore-only', log) == 0
+                from ps3_bt_probe import windows_native_usb_ready
+                if windows_native_usb_ready():
+                    log.write(b'BACKEND native WinUSB/libusbK (no WSL)\n')
+                    log.flush()
+                    success = _native_worker('--restore-only', log) == 0
+                else:
+                    ensure_backend(log)
+                    worker_path = _linux_worker_path(log)
+                    success = _worker(worker_path, '--restore-only', log) == 0
         except (BackendError, OSError, ValueError) as exc:
             log.write(('ERROR ' + str(exc) + '\n').encode())
     if not success:

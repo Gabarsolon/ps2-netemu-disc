@@ -74,7 +74,7 @@ def decode(data):
         need(pathbits&~7==0,'v11 path bits')
         kinds={1:'write_error',2:'short_write',3:'read_error',4:'timeout',5:'wrong_reply',6:'reply_ok',7:'oversized_read'}
         records=[]
-        for slot,(port,op,param) in zip((4,16,28),((10,0x5004,0x29),(10,0x5004,0x5a),(10,0x5004,0x46))):
+        for slot,(port,op,param) in zip((4,16,28),((10,0x5004,0x29),(10,0x5005,0x13),(10,0x5004,0x46))):
             r=x[slot:slot+12];header=struct.pack('>8Q',*r[4:12])
             need(r[0]==(port<<48)|(op<<32)|param,'v11 request identity/order mismatch')
             length=r[2]&0xffffffff;kind=r[3]>>56

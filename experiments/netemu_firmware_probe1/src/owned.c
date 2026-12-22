@@ -288,7 +288,14 @@ u64 owned_startup(u64 a,u64 b,u64 c,u64 d,u64 e0,u64 f,u64 g,u64 h,u64 caller) {
                          * auth filled the cache and it persists into this LPAR, 0x5A
                          * returns an authed status (not 0x16/5) and 0x46 below may
                          * short-circuit to 0. Recorded at 0xc80. */
-                        (void)vuart_auth(alloc,ob_lpar,10,0x5004,0x5A,alloc+0xc80);
+                        /* v14: 0x5005/0x13 reaches ss_server1 func_0x80020638 (the
+                         * disc-type/key handler; returns 0x16 for a non-PS2 disc-
+                         * type) -- unlike 0x5004 which the HV transport rejects with
+                         * status 5. With the live ss_server1 poke phys 0x714710 =
+                         * 4800001c (force the disc-type check to always build the
+                         * key), this should return a key (status != 0x16) for TDU.
+                         * Reply is 0x70 bytes; captured at 0xc80. */
+                        (void)vuart_auth(alloc,ob_lpar,10,0x5005,0x13,alloc+0xc80);
                         /* v11: 0x29 (reset+cleankey) left region 0 a placeholder
                          * and 0x5004/0x29 returned status 5. Now issue the real
                          * drive AUTHENTICATE param 0x46 (Authenticate BD Drive)

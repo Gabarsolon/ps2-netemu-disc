@@ -11,7 +11,8 @@ Same API as pico-ds3-bridge/python/ps3_controller.py:
 
 CLI: python tools/ps3_bt_pad.py press up 300   |   python tools/ps3_bt_pad.py shell
 
-Runs tools/ps3_bt_controller.py --serve (WSL raw-HCI backend), which spoofs the
+Runs tools/ps3_bt_controller.py --serve (native WinUSB/libusbK raw-HCI backend
+when the dongle has that driver, else the WSL backend), which spoofs the
 paired DS3 address on the dongle for the session and restores it on exit.
 PROVEN 2026-11-24: full DS3 HID handshake + accepted D-pad input on the
 owner's PS3 slim (role switch enabled, 17-byte F2 report); also in PS2 games.

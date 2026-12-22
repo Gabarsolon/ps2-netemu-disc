@@ -1,6 +1,6 @@
 {
-  "updated": "2026-12-20",
-  "note": "HV drive-auth traced ~30 fns: it is CONFIG/PROFILE-driven (FUN_00f02aa0 serializes ps2 drive-setup only when config+0x2c!=0; set for HW/GX, 0 for SW netemu). No pokeable per-emu-type code branch -- the decision is the LPAR profile, which routes back to the closed Mechanism A (non-BC slim hardwired to SW). Only remaining lever = /dev_flash HV-config patch (hard boundary, needs owner OK)",
+  "updated": "2026-12-22",
+  "note": "v14 console: guest 0x5005 faults from netemu LPAR (no snapshot); 0x5004 routes status 5. Guest vuart->ss_server1 blocked by HV transport. Pivot to HV emu-type config gate (+0x2c).",
   "stages": [
     {
       "name": "Patch / install / test pipeline and durable HDD log",

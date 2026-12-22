@@ -1,0 +1,41 @@
+Repo C:\Users\remus\ps2-netemu-disc. PS3 CECH-25xx, Evilnat 4.93 + Cobra. Owner's own hardware.
+Live LV1/LV2 RAM pokes only (webMAN peek.lv1/poke.lv1, lv2 peek/poke), reboot-recoverable, NO /dev_flash writes.
+
+CONSTRAINT: do NOT use WSL/Linux (shut down). Windows-native only (PowerShell, Git Bash, python, pyghidra),
+C: paths. OUTPUT DISCIPLINE: do NOT dump full disassembly or scan loops into the log. Cite at most the
+specific lines you rely on (file:line). Go straight to the executable procedure. Keep the log small.
+
+GOAL: produce the EXACT, EXECUTABLE on-console procedure for P3 = launch ps2_netemu.self under the
+0x8202 (selector 2) LPAR profile instead of 0x8204, so it is constructed under the soft/legacy record
+whose load-worker branch chain runs the privileged 0x5004 disc authenticate (the step 0x8204 skips).
+
+READ (do NOT re-derive, build on these):
+- reference/AGY_8202_GRANT_FINDINGS.md  section 4.4 (the three coordinated changes P3 needs) + section 0.4
+- reference/AGY_ROUND6_FINDINGS.md  section 7 (P3 ranking) + section 8.1/8.2 (corrections, the vaddr->phys
+  WINDOW rule: 0x80000000..0x80024fff -> +0xFB000; 0x80025000+ -> +0x10B000; re-derive any other window)
+- docs/SPU_AUTH_WALL.md  (tests 3-6 all negative; the persist-vs-revert asymmetry)
+- local_only/normal_exit_analysis/sysmgr_80000000.asm ; local_only/lv1_mem_100000_300000.bin (base 0x100000)
+
+DELIVER a numbered procedure in reference/AGY_ROUND7_P3_PLAN.md with, for EACH step, the exact webMAN
+URL/command and the expected readback:
+1. LIVE-LOCATE the PS2_SW (soft) LPAR record in sysmgr_ss data: the search pattern (the path string
+   "ps2_softemu.self" and/or "/local_sys0/ps2emu/..." and the 8-byte authority id 0x1020000003000001),
+   given the strings are NOT in the local dump (confirm) so must be found via a peek.lv1 hunt at XMB.
+   Give the python hunt (peek.lv1 window walk) to run, and how to compute the path-string phys address.
+2. The exact byte overwrite to repoint that record's image path from ps2_softemu.self to
+   ps2_netemu.self\0 (ps2_softemu.self is NOT on this console's flash; ps2_netemu.self IS). Give the
+   bytes and length rule (NUL-terminate; leave trailing bytes).
+3. The selector/size change: Cobra's VSH patch 0x8202/0x4F0 -> 0x8204/0x40 at the VSH sites
+   (0xC4E34/0xC4E28 CEX) -- say exactly whether to revert it (restore 0x8202+0x4F0) or set Cobra's
+   condition false for the run, and HOW (lv2 peek/poke address + bytes, or the live-locate for it).
+   Mark PROVEN/INFERRED/UNKNOWN; if the VSH phys/lv2 address is not derivable, give the live hunt.
+4. The param-block fix-up (0x4F0 soft arg block -> netemu's 0x40-byte view): the exact transform
+   (per AGY_8202 section 4.4: buf[8]=3; "--COBRA--" at buf+9; memcpy buf+0x2A<-buf+0x118,6) and WHERE it
+   must be applied (LV2 hook before sys_sm_shutdown) -- and whether this is reachable via webMAN poke or
+   needs a different mechanism; if not reachable live, say so plainly.
+5. Launch + read: use tools/run_test.py --keep (probe auto-returns, NO WSL). Success = region-0 first8 !=
+   0x058000339b000000 or 0x5004/0x46 status != 5. Failure = black screen / no fresh snapshot (guest never
+   started) -> the exact recovery (restore stock netemu + revert; ps3_auto.py recover if frozen).
+State UP FRONT which of steps 1-4 are doable with webMAN peek.lv1/poke.lv1 + lv2 poke ALONE, and which
+(if any) are NOT reachable live -> if P3 cannot be done with live pokes, say so clearly and stop.
+Mark every claim PROVEN-internal/INFERRED/UNKNOWN with citations. Do NOT invent offsets.

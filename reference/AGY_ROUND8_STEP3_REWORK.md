@@ -1,251 +1,329 @@
-# Round-8 — step-3 rework: reach selector 2 without poking VSH process memory
+# Round-8 step-3 rework — reach selector 2 without touching VSH process memory
 
-Supersedes `reference/AGY_ROUND7_P3_PLAN.md` §3 only. Steps §1, §2 (the `PS2_SW` LPAR record
-locate + image-path repoint via `poke.lv1`, phys `0x12B24B`) and §5 (launch via
-`tools/run_test.py --keep`, the auto-returning v13 probe; recovery/revert) are unchanged — reference
-them, do not restate.
+**Supersedes `reference/AGY_ROUND7_P3_PLAN.md` §3 only.** §1 (live-locate the `PS2_SW` record),
+§2 (`poke.lv1` image-path repoint, phys `0x12B24B`), §5 (launch via `tools/run_test.py --keep`,
+the auto-returning v13 probe) and §5.3–§5.4 (recovery / revert) are **unchanged** — reference them,
+do not restate. Console: PS3 slim CECH-25xx, Evilnat 4.93 + Cobra 8.x, webMAN MOD 1.47.48 at
+`192.168.0.169`. Windows-native. All live writes are `peek.lv1/poke.lv1` + `peek.lv2/poke.lv2`
+RAM pokes, reboot-recoverable. **No `/dev_flash` write. No WSL.**
 
-Console: PS3 slim CECH-25xx, Evilnat 4.93 + Cobra 8.x, webMAN MOD 1.47.48 at `192.168.0.169`.
-All live writes are reboot-recoverable RAM pokes. No `/dev_flash` write. No WSL.
+Generator: `scratch/r8b_lv2_selector2.py` (run `python -I scratch/r8b_lv2_selector2.py`; it prints
+every URL below and re-decodes every word it emits — 14/14 encoder self-tests pass against real
+words read out of this project's own dumps).
 
-Legend: `[P-console]` observed on this console; `[P-int]` decoded this project from its own 4.93
-dumps; `[P-public]` public source; `[INF]` follows from cited facts; `[UNK]` no evidence.
-
----
-
-## 0. Verdict up front
-
-Round-7 §3 put the selector flip at the **VSH** launch site (claimed live `0x16D4E28`/`0x16D4E34`
-via an assumed `VSH-ELF-vaddr + 0x900000` mapping into LV2). **That is unreachable and the mapping
-is wrong:** `[P-console]` this round, `peek.lv2?16d4e28` returns no readable view, while
-`peek.lv2` at true LV2-kernel addresses (`0x5308B0`, and the raw ELF vaddr `0xD4E28`) parses fine.
-VSH is **GameOS process memory**, not in the LV2-kernel (`poke.lv2`) address space. The
-`+0x900000` readback proof failed. Do not reopen that theory.
-
-The selector, however, is not only in VSH. It is the `op` argument that travels
-**VSH → syscall 379 → LV2 `sys_sm_shutdown` → SM request packet over VUART 2 → `sysmgr_ss`**
-(`[P-public/INF]` `reference/AGY_8202_GRANT_FINDINGS.md:142-160` §1.4; the 16-bit `op` = operation
-`0x82` + low-byte selector, `reference/AGY_8202_GRANT_FINDINGS.md:66-75` §1.1,
-`docs/P0H_LV1_ANALYSIS.md:143`). So the flip can be made **inside LV2**, which *is* `poke.lv2`-
-reachable, OR by writing the VSH process directly through PS3MAPI (not `poke.lv2`).
-
-Two size/shape worries from round-7 are **not** obstacles:
-
-- **`0x40` vs `0x4F0` block size:** netemu reads only the first `0x40` bytes of whatever block it is
-  given (`[P-int]` `sysmgr_ss` netemu param loader vtable `+0x78 = 0x8001dca0` "sets buffer size to
-  0x40", `reference/AGY_8202_GRANT_FINDINGS.md:393-396` §4.1; `[P-public]` obstacle #6 "not a real
-  obstacle", `:409-413` §4.2). A larger block is tolerated; a `0x40` block delivered under selector 2
-  is read in full.
-- **The param-block fix-up (`buf[8]=3`, `--COBRA--`, `+0x2A`):** required only for an *actual-play*
-  SM extra-param message, which the soft class never sends anyway (`+0x78` is a `li r3,1; blr` stub,
-  `reference/AGY_ROUND6_FINDINGS.md:150-152`). The v13 probe self-writes its snapshot through stock
-  UFS helpers (`experiments/netemu_firmware_probe1/src/owned.c:460-469`), so the region-0 read and
-  the snapshot flush do not depend on it. **Not needed for this diagnostic.**
-
-**Chosen mechanism: A (LV2 `op`-flip) — now fully PINNED (§1.2: handler `0xa928`, flip site `0xa944`,
-exact trampoline §1.3), with B (PS3MAPI VSH write) as the fallback.** The Cobra LV2 hook's own
-`param` local is *not* a lever — flipping it changes only
-Cobra's branch choice, not the `op` the kernel sends to the SM (`shutdown_copy_params_patched`
-copies the param block and branches; it does not build the SM packet —
-`local_only/cobra_storage_ext.c:2552-2599`).
+Legend: `[P-console]` observed on this console; `[P-int]` decoded this session from this project's
+own 4.93 dumps (static, internal); `[P-public]` public source; `[INF]` follows from cited facts;
+`[UNK]` no evidence.
 
 ---
 
-## 1. Mechanism A — flip `op` low-byte 4→2 in the LV2 `sys_sm_shutdown` path (`poke.lv2`)
+## 0. Verdict
 
-### 1.1 What and where
+**Mechanism A is doable with the tools we have, and it is the one to run. Mechanism B is not
+available and is documented as a dead end with evidence.**
 
-`sys_sm_shutdown` is LV2 syscall **379** (`[P-int]` VSH wrapper `0x192da4` issues syscall 379 at
-`0x192db0`, `docs/P0G_SOFTEMU_ANALYSIS.md:184`). Its first argument is the 16-bit `op`
-(`0x8204` on this SW console after Cobra's boot-time `ps2tonet` VSH patch; stock VSH is `0x8202`).
-The flip: at the LV2 syscall-379 handler, before `op` is serialized into the SM request, rewrite
-`op == 0x8204 → 0x8202` (leave any other value bit-identical = fail-open). Size (`0x40`) is left
-as-is — a `0x40` block under selector 2 is fine (§0).
+Round-7 §3 put the flip at the VSH site (`live = VSH-ELF-vaddr + 0x900000`). `[P-console]` that
+mapping is wrong: `peek.lv2?16d4e28` returns no readable view, while `peek.lv2` at genuine LV2-kernel
+addresses parses fine. VSH is GameOS *process* memory and is not in the `poke.lv2` space. The
+`+0x900000` theory is closed.
 
-Combined with §2's record repoint (`PS2_SW` image path → `ps2_netemu.self`), selector 2 then
-resolves to the `PS2_SW` record, loads `ps2_netemu.self` under the **soft/legacy LPAR profile**, and
-the SLL load worker's branch chain runs the privileged `0x5004/0x02` disc authenticate that the
-`0x8204` path skips (`reference/AGY_8202_GRANT_FINDINGS.md:288-303` §3.4) — the whole P3 premise.
+But the selector is **not only in VSH**. It is the 16-bit `op` that travels
+`VSH → syscall 379 → LV2 sys_sm_shutdown → SM request → sysmgr_ss`
+(`[P-public/INF]` `reference/AGY_8202_GRANT_FINDINGS.md:66-75,142-160`), and `sys_sm_shutdown` lives
+in **LV2 kernel text**, which *is* `poke.lv2`-addressable and *is* a proven RW surface. `[P-int]`
+decoded this session from `local_only/p16_service_context/lv2_kernel.elf` (project's own 4.93 LV2
+kernel, PH0 `vaddr 0x8000000000000000 filesz 0x352230`, so `live = ELF vaddr − 0x8000000000000000`
+and webMAN ORs in `BASE_MEMORY`, `local_only/webman_debug_mem.h:29-42`):
 
-### 1.2 The LV2 syscall-379 handler — PINNED (this session, pyghidra on the 4.93 kernel)
+* `sys_sm_shutdown` op/param block entry at ELF `0x800000000000aa5c` → **live `0x0000aa5c`**;
+* inside it, `or r31,r3,r3` (`0x800000000000a944`) keeps the **op in r31**, and
+  `or r30,r5,r5` (`0x800000000000a94c`) keeps the **size in r30**;
+* `0x800000000000aa04 cmpldi cr4,r30,0x600` is the size ceiling (`0x40` and `0x4F0` both pass);
+* at `0x800000000000aad8` LV2 does `or r6,r30,r30` (size into r6) before calling the callee, which
+  on this Cobra build is `shutdown_copy_params_patched`. `[P-int]` Cobra's own
+  `local_only/main_cobra7.c:96` `{ shutdown_patch_offset, MR(R6, R31) }` is a *parallel* kernel
+  patch on the same path (it hands `op` to the callee's `param` slot rather than the size); since
+  the stock ELF contains **0** occurrences of that word, the live console's installed value is
+  Cobra's runtime patch. Preflight anchor E pins the site either way — see §3.1.
 
-`[P-int]` From `local_only/p16_service_context/lv2_kernel.elf` (4.93, base `0x8000000000000000`,
-project `lv2_targeted_d7f9d4de3683`; `scratch/lv2_sc379.py`, `scratch/lv2_tbl.py`,
-`scratch/lv2_dis_smshutdown.py`):
+**The flip therefore belongs in LV2 kernel text, before the op is handed to Cobra's callee.** That is
+strictly better than the VSH site (which Cobra rewrote back to `0x8204` at boot anyway):
+LV2 kernel text is not re-patched at boot, so the single poke survives until reboot.
 
-- Syscall dispatch table (descriptor-pointer array, 1024 entries, stride 8) at VA `0x8000000000363be0`.
-- Entry **379** (`0x363be0 + 379*8 = 0x363f58`) → descriptor `0x8000000000303c40` → function entry
-  **`0x800000000000a928`** = `sys_sm_shutdown`. Live `peek.lv2`/`poke.lv2` address = **`0xa928`**
-  (`live = VA − 0x8000000000000000`). Cross-check vs 3.55 (`sc 379 = 0x0097ac`,
-  `local_only/agy/bt_hardcut_wake_analysis.md:103`): same low-text cluster, with `sc 377 = 0x0b6dc`,
-  `sc 378 = 0xab48`, `sc 380 = 0xa798` adjacent — consistent.
+### 0.1 Why the size word needs no change — this settles question (a)
 
-`[P-int]` Decoded body (`scratch/lv2_dis_smshutdown.py` output):
+`[P-int]` the block length is **never** carried in the block and is **never** re-read from r30 after
+`0x800000000000aa5c`. The two and only two consumers of the length are:
 
-- `0xa944: or r31,r3,r3` → **`op` is held in r31** for the whole function; `r30 = size` (arg2),
-  `r28 = buf` (arg1).
-- Root/permission gate at `0xa9a4-0xa9b4`; size bound `cmpldi r30,0x600; bgt → err` at `0xaa04-0xaa10`.
-- Op dispatch `0xaa14-0xab14`: the valid ops `0x100, 0x200, 0x8202, 0x8204, 0x8201, 0x1100, 0x1200`
-  (note `0x8204` matched at `0xaa34-0xaa40`: `li r0,0; ori r0,r0,0x8204; cmpd cr7,r31,r0; beq 0xaa5c`)
-  all converge at **`0xaa5c`**; anything else → error return.
-- **The selector is the op low byte, emitted at `0xaa78: rldicl r4,r31,0x0,0x38`** (`r4 = r31 & 0xFF`)
-  → `bl 0x8000000000261640` (r3 = the SM/VUART context `r29`); the op high byte `0x82` is emitted at
-  `0xaa68: rldicl r4,r31,0x38,0x38` → `bl 0x8000000000261648`. (The size!=0 path at `0xaa9c` copies
-  the param block in, then falls into this same `0xaa68` selector emit.)
+1. `0x800000000000aa04 cmpldi cr4,r30,0x600` + `bgt cr4` — a ceiling check (`0x600`), not an
+   equality check. `0x40` passes; so would `0x4F0`.
+2. `0x800000000000aadd8 or r6,r30,r30` — r6 = length handed to the callee's `copy_from_user`
+   (`0x8000000000264798` region: `cmpldi cr7,r6,0x600` then `bl 0x8000000000064824` alloc +
+   `bl 0x800000000000fa88` copy).
 
-So r31 is the only carrier of the selector, used only by the dispatch compares and the `0xaa68/0xaa78`
-emit. **Rewriting r31 `0x8204 → 0x8202` any time after `0xa944` and before `0xaa68`** makes the
-request reach the SM as selector 2 with op high byte `0x82` unchanged, and the dispatch still matches
-(`0x8202` is itself a valid op → `beq 0xaa5c`). Size (r30) is left untouched (`0x40` is ≤ `0x600` and
-tolerated, §0).
+Downstream the selector is used as the **LPAR id**, not as a length:
+`0x800000000000aa68 rldicl r3,r31,0x38,0x38` (r3 = op & 0xFF = selector byte) →
+`bl 0x261648` / `bl 0x261640` / `bl 0x263e98` set target mode 1/2/3/5
+(`[P-int]` `0x800000000000aa68-0x800000000000ab14`). `sysmgr_ss` then does the same:
+`0x8001bf88 lbz r31,0x2(r31)` selector byte, `0x8001c080-0x800000000000ab14`-equivalent
+`li r11,2` for selector 2 (`local_only/normal_exit_analysis/sysmgr_80000000.asm:28643-28646`,
+`28705-28711`).
 
-### 1.3 The injection (trampoline, same proven mechanism as round-7 §4)
+So under selector 2 the delivered block may be **either** `0x40` or `0x4F0` bytes — the length is
+decoupled from the selector. `[P-public]` AGY_8202 §4.2 obstacle #6 already reached the same
+conclusion: "arg-size `0x4F0` vs `0x40` — **not a real obstacle**: netemu reads `0x40` bytes, so a
+larger block is tolerated" (`reference/AGY_8202_GRANT_FINDINGS.md:407`), and the netemu loader
+`+0x78 = 0x8001dca0` sets buffer size to `0x40` (`:393-396`). `[INF]` a `0x40`-byte native block
+under selector 2 is read in full, so the extra `0x4B0` bytes are **don't-care** for this diagnostic
+(question (b)): the soft class never delivers the extra-param message anyway — vtable slot `+0x78`
+is a `li r3,1;blr` stub (`reference/AGY_ROUND6_FINDINGS.md:150-152`) — and the v13 probe self-writes
+its snapshot through stock UFS helpers (`experiments/netemu_firmware_probe1/src/owned.c:460-469`).
+**Conclusion: rewrite r31 only; leave r30 (size) alone.** That is what the trampoline does.
 
-Hook the single instruction at **`0xa944`** (`or r31,r3,r3`, word `0x7c7f1b78`): replace it with a
-branch to a scratch trampoline in free LV2 text (peek-verify the region is zero first, as
-`tools/patch_cobra_netemu_disc.py` does), trampoline at address `T`:
+---
+
+## 1. Chosen mechanism — numbered, copy-pasteable procedure (replaces round-7 §3)
+
+> Slot into `reference/AGY_ROUND7_P3_PLAN.md` between §2 and §5. Everything in §1, §2, §5, §5.3,
+> §5.4 stays as written. §3.4's *warnings still apply*: keep the `ss_server1` trio patched, keep the
+> `ss_server3` duo **STOCK**, keep the bd-setup stubs **STOCK**, do **not** apply
+> `tools/patch_lv2_cobra.py` and do **not** apply `tools/patch_cobra_netemu_disc.py` for this run
+> (both hook the `0x8204` branch, which will no longer be taken — and `tools/patch_lv2_cobra.py`
+> would also collide with this plan's trampoline slot).
+
+### Step 3.0 — pre-flight, read-only (fail-open)
+
+Run each; **every one must match exactly or STOP** (`[P-int]` every expected value is a byte-exact
+word read out of `local_only/p16_service_context/lv2_kernel.elf`, the stock 4.93 LV2 kernel):
 
 ```
-T+0x00:  7c7f1b78   or    r31,r3,r3      ; displaced original (0xa944)
-T+0x04:  38000000   li    r0,0
-T+0x08:  60008204   ori   r0,r0,0x8204   ; r0 = 0x8204
-T+0x0C:  7fbf0000   cmpd  cr7,r31,r0
-T+0x10:  409e0008   bne   cr7,T+0x18     ; not 0x8204 -> no change (fail-open)
-T+0x14:  3be0fffe   addi  r31,r0,-2      ; r31 = 0x8204 - 2 = 0x8202
-T+0x18:  48......   b     0x8000000000a948   ; back to handler+0x20 (the instr after 0xa944)
+curl "http://192.168.0.169/peek.lv2?aa5c"   # 2fbe0000   cmpdi cr7,r30,0        <- hook site
+curl "http://192.168.0.169/peek.lv2?aa28"   # 60008202   ori  r0,r0,0x8202       <- site id A
+curl "http://192.168.0.169/peek.lv2?aa38"   # 60008204   ori  r0,r0,0x8204       <- site id B
+curl "http://192.168.0.169/peek.lv2?aa60"   # eba28290   ld   r29,-0x7d70(r2)   <- site id C
+curl "http://192.168.0.169/peek.lv2?aa6c"   # 7fa3eb78   or   r3,r29,r29        <- site id D
+curl "http://192.168.0.169/peek.lv2?aad8"   # 7fc6f378   or   r6,r30,r30        <- site id E
 ```
-Hook word at `0xa944`: `b T` = `0x48000000 | ((T-0xa944) & 0x03fffffc)`. The back-branch at `T+0x18`:
-`0x48000000 | ((0xa948-(T+0x18)) & 0x03fffffc)` (both within ±32 MiB of a Cobra-region `T`). Every op
-other than `0x8204` falls through bit-identically = fail-open. Finalize with
-`dcbf 0,rX; sync; icbi 0,rX; isync` over the two patched locations (as round-7 §4). `[INF]` pick `T`
-in the proven-RW Cobra stage2 scratch — default `T = 0x0053BD00` (the block round-7 §4 reserved),
-**peek-verify zero first**.
 
-Concrete pokes for `T = 0x0053BD00` (`[P-int]` branch words computed + offsets checked this session):
+Anchors A–E pin the function: A and B are the only `li r0,0 / ori r0,r0,0x8202 / cmpd` and
+`…0x8204 / cmpd` pairs in the op-accept chain, C is the `ld r29` that opens the tail, D sits on the
+selector path at `0xaa68`, E is the length hand-off immediately before the callee.
+
+Also confirm the trampoline slot is free (each must read `00000000`; these are Cobra stage2
+alignment-padding words — the same 160-byte provenance as `tools/patch_cobra_netemu_disc.py` and
+`docs/P15_COBRA_KERNEL_HOOK.md:68`):
+
 ```
-# trampoline (verify 0x53BD00..0x53BD1B reads zero first):
-poke.lv2?53bd00=7c7f1b7838000000     # or r31,r3,r3 ; li r0,0
-poke.lv2?53bd08=600082047fbf0000     # ori r0,r0,0x8204 ; cmpd cr7,r31,r0
-poke.lv2?53bd10=409e00083be0fffe     # bne cr7,+8 ; addi r31,r0,-2  (r31=0x8202)
-poke.lv2?53bd18=4bacec30             # b 0x0000a948  (back to handler+0x20)
-# then the hook word LAST:
-poke.lv2?a944=485313bc               # b 0x0053BD00   (was 7c7f1b78)
+for a in 53bd00 53bd08 53bd10 53bd18 53bd20 53bd28 53bd30 53bd38 53bd40; do
+  curl "http://192.168.0.169/peek.lv2?$a"    # expect 00000000
+done
 ```
-`0x485313bc`: `0xa944 + 0x5313BC = 0x53BD00`. `0x4bacec30`: `0x53BD18 − 0x5313D0 = 0xa948`.
 
-**Pre-poke verify (console, read-only):** `peek.lv2?a944` must read `7c7f1b78`.
-`[P-console]` **LIVE-VALIDATED 2026-12-04** (`scratch/peek_lv2_validate.py`, `scratch/peek_lv2_dump.py`):
-- `peek.lv2?a944 = 7c7f1b78` ✓ (hook site, stock, not itself hooked); `peek.lv2?aa78 = 7be40620` ✓
-  (the `rldicl r4,r31,0,0x38` selector emit); `peek.lv2?53bd00 = 00000000` ✓ (trampoline scratch free).
-- **`peek.lv2?a928 = 485167d0`**, NOT the stock `7d800026`: Cobra has hooked the function entry live
-  (`b 0x5210f8`). Cobra's hook at `0x5210f8` saves r3/r4/r5, calls `0x5323ec`, then at `0x52115c`
-  executes the **displaced original `mfcr r12`** (`7d800026`) and `0x521160: bl 0xa92c` — it
-  **resumes the original body** with r3/r4/r5 (op/buf/size) restored (`0x521150-0x521158`). So the
-  stock body — including the `0xa944` hook site and the `0xaa78` selector emit — **does execute** in
-  normal flow. Injecting at `0xa944` is therefore valid alongside Cobra's entry hook.
-- **`0xa944` is live-RW:** an identical-value poke (`poke.lv2?a944=7c7f1b78`) returned HTTP 200, read
-  back `7c7f1b78`, console stayed up (XMB, 69 W). RW CONFIRMED `[P-console]`.
-So the `peek.lv2?a928` check is NOT a stop (it reflects Cobra's live hook, expected); gate only on
-`peek.lv2?a944 == 7c7f1b78`. If that mismatches, the kernel moved this boot → re-derive before poking.
+Finally confirm Cobra's own stage2 is still intact (its signature is what we rely on for the
+`0x00530830` compare that the flipped `param` reaches):
 
-Revert: restore `0xa944 = 7c7f1b78`; zero the trampoline. Or reboot (pokes vanish).
+```
+python -I tools/patch_lv2_cobra.py --check   # expect STOCK: 41 9d 06 c8 48 00 00 00
+```
+
+> If `tools/patch_lv2_cobra.py --check` reports `PATCHED`, `--restore` first — the earlier
+> `0x8204` optical-bypass trampoline occupied part of this plan's slot.
+
+### Step 3.1 — write the trampoline (9 pokes, 68 bytes)
+
+Order matters: trampoline **before** hook word, so the hook never branches into half-written code.
+
+```
+http://192.168.0.169/poke.lv2?53bd00=480000057d8802a6   # bl +4 ; mflr r12        (PIC anchor)
+http://192.168.0.169/poke.lv2?53bd08=3d8cffad398ced58   # addis r12,r12,-0x53 ; addi r12,r12,-0x12A8
+                                                         #   -> r12 = 0x0000aa5c (true 64-bit EA)
+http://192.168.0.169/poke.lv2?53bd10=3800000060008204   # li r0,0 ; ori r0,r0,0x8204
+http://192.168.0.169/poke.lv2?53bd18=7f9f0000409e0020   # cmpd cr7,r31,r0 ; bne cr7 -> 0x53bd3c
+http://192.168.0.169/poke.lv2?53bd20=3800000060008202   # li r0,0 ; ori r0,r0,0x8202
+http://192.168.0.169/poke.lv2?53bd28=7c1f03787c0060ac   # mr r31,r0 ; dcbf 0,r12
+http://192.168.0.169/poke.lv2?53bd30=4c00012c7c0067ac   # sync ; icbi 0,r12
+http://192.168.0.169/poke.lv2?53bd38=4e00012c2fbe0000   # isync ; <displaced> cmpdi cr7,r30,0x0
+http://192.168.0.169/poke.lv2?53bd40=4baced2000000000    # b 0x0000aa60 ; nop pad
+```
+
+### Step 3.2 — install the hook word (1 poke)
+
+```
+http://192.168.0.169/poke.lv2?aa5c=485312a4      # b 0x0053bd00   (was 2fbe0000 cmpdi cr7,r30,0)
+```
+
+### Step 3.3 — read back (all must match; if any mismatches, revert §4 and STOP)
+
+```
+curl "http://192.168.0.169/peek.lv2?aa5c"    # expect 485312a4
+curl "http://192.168.0.169/peek.lv2?53bd00"  # expect 480000057d8802a6
+curl "http://192.168.0.169/peek.lv2?53bd08"  # expect 3d8cffad398ced58
+curl "http://192.168.0.169/peek.lv2?53bd10"  # expect 3800000060008204
+curl "http://192.168.0.169/peek.lv2?53bd18"  # expect 7f9f0000409e0020
+curl "http://192.168.0.169/peek.lv2?53bd20"  # expect 3800000060008202
+curl "http://192.168.0.169/peek.lv2?53bd28"  # expect 7c1f03787c0060ac
+curl "http://192.168.0.169/peek.lv2?53bd30"  # expect 4c00012c7c0067ac
+curl "http://192.168.0.169/peek.lv2?53bd38"  # expect 4e00012c2fbe0000
+curl "http://192.168.0.169/peek.lv2?53bd40"  # expect 4baced2000000000
+```
+
+### Step 3.4 — what now reaches the System Manager, and why it is selector 2
+
+* The VSH disc-icon launch still issues the **native** `0x8204` with the native `0x40` block
+  (`[P-public]` `local_only/cobra_storage_ext.c:378-385` applied at boot, `:2563` branch).
+* LV2 `sys_sm_shutdown` validates it (`0xaa04` size ceiling, `0xaa34-0xaa40` op compare) and lands
+  on the hooked word.
+* The trampoline sees `r31 == 0x8204` and sets `r31 := 0x8202`. `r30` (size) is untouched.
+* The displaced `cmpdi cr7,r30,0x0` runs, then LV2 continues at `0x0000aa60` with `r31 = 0x8202`.
+* At `0x800000000000aad8` LV2 does `or r6,r30,r30` (still the `0x40` length) and calls
+  `shutdown_copy_params_patched`; inside it, `r30 = argp` = the kernel block and `r31 = op`
+  (`[P-int]` `0x005307dc or r30,r4,r4`, `0x005307d8 or r31,r6,r6`). The `param == 0x8202` branch at
+  `0x00530830/0x00530834` fires: `beq cr7 → 0x00530C40` → `prepare_ps2emu = 1`, **no fatal, no
+  `build_netemu_params`** (`local_only/cobra_storage_ext.c:2559-2562`; `0x00530834`'s displaced
+  compare and `0x00530838`'s `beq cr7,0x00530C40` verified in `local_only/stage2.cex`).
+* LV2 then sets target mode **2** from the selector byte (`0x800000000000aa68`-tail), and
+  `sysmgr_ss` resolves the `PS2_SW` record — whose image path §2 already repointed to
+  `ps2_netemu.self` (`[P-int]` `local_only/normal_exit_analysis/sysmgr_80000000.asm:28643-28646`,
+  `28705-28711`; `reference/AGY_ROUND7_P3_PLAN.md` §1–§2).
+
+Net effect: **selector 2 (soft/legacy LPAR profile) with `ps2_netemu.self` as the image**
+— the P3 premise, reached entirely inside poke.lv2-addressable LV2.
+
+### Step 3.5 — fail-open proof (question (c))
+
+The trampoline's only conditional is `bne cr7 -> OUT` on `r31 == 0x8204`.
+
+* `r31 == 0x100` (power off), `0x200` (soft reboot), `0x1200` (hard reboot): not equal → straight
+  to OUT, which is the displaced `cmpdi cr7,r30,0x0` + `b 0x0000aa60`. **Bit-identical** to stock,
+  including CR state (`cmpd cr7` then `cmpdi cr7` both write cr7, and the displaced word is the last
+  writer before `0xaa64`'s `bne cr7`).
+* `r31 == 0x8201` (LPAR 1) and `r31 == 0x1100`: same, fall through untouched.
+* `r31 == 0x8202` (a genuine soft launch, e.g. stock BC): falls through untouched — the flip is
+  idempotent and never double-applied.
+* `r31 == 0x8204` — the native netemu launch: the only rewritten path, and only `r31` changes.
+  Every register the trampoline touches (`r0`, `r12`) is caller-saved / scratch and dead at the
+  branch-back point; `r1` is never modified. CR7 is written by the displaced word, exactly as stock.
+* Non-PS2 `sys_sm_shutdown` callers never reach `0x0000aa5c` at all — the op-accept chain at
+  `0xaa14-0xaa58` exits to `0xab04` first.
+
+The one behaviour change that is real and intended: **on a selector-2 request the `0x40`-byte native
+block is what arrives, not a `0x4F0` soft block.** Per §0.1 that is sufficient for the diagnostic.
 
 ---
 
-## 2. Mechanism B (fallback) — write the VSH launch site via PS3MAPI process memory
+## 2. Store-target audit — every poke address, and why it is RW
 
-The exact VSH launch site is **PROVEN static** (round-7 §3.1, byte-verified from
-`local_only/vsh_493.elf`): size word `li r5,0x4f0` at ELF vaddr **`0xD4E28`** (stock `38a004f0`;
-Cobra-applied `38a00040`), op word `ori r3,r3,0x8202` at ELF vaddr **`0xD4E34`** (stock `60638202`;
-Cobra-applied `60638204`). The flip = write stock `38a004f0` / `60638202` back at the live VSH
-process addresses.
+| # | store target | value | in proven-RW LV2 range? | basis |
+|---|---|---|---|---|
+| 1 | `0x0000aa5c` (hook word) | `485312a4` | **YES** | LV2 kernel text. `[P-int]` `local_only/p16_service_context/lv2_kernel.elf` PH0 `flags=5` (R-X) covers `0x0..0x352230`; LV2's own text is RW at runtime — `[P-public]` `local_only/main_cobra7.c:527-534` `apply_kernel_patches()` does plain `*addr = data` stores into LV2 kernel text (incl. `shutdown_patch_offset`, `mem_base2`, `patch_func8`), i.e. the same class of addresses. |
+| 2–9 | `0x0053bd00` … `0x0053bd44` (trampoline, 9 words) | see §3.1 | **YES** | Cobra stage2 text at LV2 base `0x00520000`. `[P-int]` `tools/patch_lv2_cobra.py:110` pokes `0x005308C0` and `tools/patch_cobra_netemu_disc.py:61-95` writes the same `0x0053BD00` region — `[P-console]` those tools are the project's proven durable poke surface. Address sits inside the documented 160-byte trampoline provenance `0x0053bd00..0x0053bd9f` (`docs/P15_RESUME_AUDIT.md:41`, `docs/P18_SS_SERVER3_HARDWARE_AUTH.md:121-124` shows it zeroed to stock state). |
+| 10 | `0x12b24b` (record filename, §2) | `7073325f6e657465` | **YES** | LV1 data window `[0x100000,0x300000)`, `[P-console]` 4229 read-only windows with zero faults (`local_only/agy_p13_task.txt:1`); round-7 §2. |
+| 11 | `0x12b253` (record filename, §2) | `6d752e73656c6600` | **YES** | same. |
 
-PS3MAPI *can* write VSH (GameOS) process memory: `ps3mapi_set_process_mem(pid, address, buf, size)`
-exists (`local_only/mamba_main.c:439-440`, opcode `PS3MAPI_OPCODE_SET_PROC_MEM`; read side
-`PS3MAPI_OPCODE_GET_PROC_MEM 0x0031`, `local_only/webman_debug_mem.h:84-116`). This is the correct
-space for VSH, unlike `poke.lv2`.
-
-`[UNK]`/bounded derivations for B:
-1. **Transport.** webMAN's HTTP `:80` exposes only `peek/poke.lv1|lv2`
-   (`local_only/webman_debug_mem.h:201-320`); it does **not** expose a per-pid process poke over
-   HTTP. `set_process_mem` is reached via the **PS3MAPI TCP API (port 7887)** or a `syscall8`
-   (`SYSCALL8_OPCODE_PS3MAPI` → `SET_PROC_MEM`). Confirm which the console exposes and script the
-   client (Windows-native python socket to 7887, or webMAN's `/syscall.ps3` if it can pass the 6
-   args).
-2. **VSH pid.** Obtain the vsh process id (PS3MAPI `get_all_pid` / by-name), do not assume.
-3. **VSH process base.** Compute live address = vsh-process load base + ELF vaddr `0xD4E28`/`0xD4E34`.
-   The ELF text segment vaddr is `0x10000` (round-7 §3.1); derive the actual process base from
-   PS3MAPI (do not reuse the discredited `0x900000` LV2 figure).
-4. **Timing.** Cobra's `ps2tonet` patch is applied to VSH at module load (boot). Writing stock bytes
-   back at XMB un-applies it for the next launch (`[INF]`; confirm by read-back of the two words
-   before launch).
-
-Read-back proof before launch: the two VSH words must read `38a004f0` / `60638202`. Revert:
-re-write Cobra's `38a00040` / `60638204`, or reboot.
+**Not touched by this plan:** `/dev_flash` (nothing), LV2 kernel text below `0x0000aa5c` (nothing),
+`0x00530830` / `0x005308C0` Cobra stage2 body (nothing — the hook is in LV2, not Cobra), and the VSH
+process (nothing — that is the whole point). The plan's stores are 2 in LV2 kernel text + 9 in Cobra
+stage2 alignment padding + the 2 §2 LV1 data pokes = 13 stores, all in proven-RW surfaces.
 
 ---
 
-## 3. Store-target RW audit
+## 3. Claim register (updated for the reworked step)
 
-| mechanism | store targets | RW? | basis |
-|---|---|---|---|
-| A | hook word at LV2 kernel text `0xa928+0x1c = 0xa944` | **RW — CONFIRMED** `[P-console]` 2026-12-04 | identical-value `poke.lv2?a944=7c7f1b78` → HTTP 200, read-back match, console stayed up (§1.3) |
-| A | trampoline region `T` (e.g. `0x0053BD00`) | **RW** | Cobra stage2 scratch — Cobra patches `0x0053xxxx` live (`tools/patch_lv2_cobra.py`); peek-verify zero before use |
-| B | VSH process text (2 words at `0xD4E28`/`0xD4E34`) | **RW** (GameOS process code pages, writable via PS3MAPI set_proc_mem) | `local_only/mamba_main.c:439` |
-| — | `poke.lv1` record bytes (§2, phys `0x12B24B`) | **RW** | round-7 §2, `[P-console]` LV1 data window `[0x100000,0x300000)` |
-
-Neither mechanism writes `/dev_flash`. Both are reboot-recoverable.
+| claim | class | citation |
+|---|---|---|
+| `peek.lv2` at `0x16D4E28`/`0x16D4E34` (VSH `+0x900000` sites) returns no readable view | P-console | this round's read-only verification (`reference/opencode_round8_prompt.txt:20-22`) |
+| VSH lives in GameOS process memory, not in the `poke.lv2` address space | P-int/P-console | as above; `peek.lv2` at `0x5308B0` parses fine by contrast |
+| LV2 kernel ELF `local_only/p16_service_context/lv2_kernel.elf` is the stock 4.93 kernel, base `0x8000000000000000`, PH0 covers `0x0..0x352230` | P-int | `scratch/r8b_lv2_check.py` (PH/SH dump); `scratch/r8b_lv2_dis.py` disasm |
+| **0 occurrences** of Cobra's `MR(R6,R31)` (`0x7fe6fb78`) in that LV2 image → the image is stock, and the live console's installed word is Cobra's runtime patch, not the ELF's | P-int | byte scan of `0x0..0x352230`; `local_only/main_cobra7.c:96` |
+| `sys_sm_shutdown` keeps op in r31 and block length in r30; length never re-read after `0xaa5c` | P-int | `0x800000000000a944`/`0xa94c`; sole readers `0xaa04` (`cmpldi …,0x600` ceiling) and `0xaad8` (`or r6,r30,r30`) |
+| selector byte → LPAR target mode 1/2/3/5 in LV2 and in `sysmgr_ss` | P-int | `0x800000000000aa68`-tail; `local_only/normal_exit_analysis/sysmgr_80000000.asm:28643-28646,28705-28711` |
+| hook site `0x0000aa5c` is the head of the op-accepted / LPAR-reboot tail (reached by `beq cr7` from the op compares) | P-int | `0xaa14-0xaa58` chain landing on `0xaa5c`; preflight anchors A–E |
+| a `0x40`-byte block under selector 2 is sufficient; extra `0x4B0` bytes are don't-care for the diagnostic | P-public + P-int | `reference/AGY_8202_GRANT_FINDINGS.md:393-396,407`; soft-class `+0x78` stub `reference/AGY_ROUND6_FINDINGS.md:150-152`; probe self-writes snapshot `experiments/netemu_firmware_probe1/src/owned.c:460-469` |
+| trampoline is fail-open for every op except `0x8204`; CR7 restored by the displaced word; no RWX store outside audit | P-int | decode-back of all 17 emitted words (`scratch/r8b_lv2_selector2.py`, 14/14 encoder self-tests vs real dump words) |
+| LV2 kernel text is RW at runtime | P-public | `local_only/main_cobra7.c:527-534` `apply_kernel_patches()`, plain stores into LV2 text |
+| `0x0053BD00..0x0053BD9F` is a proven-used, revertible trampoline slot | P-console/P-int | `tools/patch_cobra_netemu_disc.py:61-95`; `docs/P15_COBRA_KERNEL_HOOK.md:68`; `docs/P18:121-124` (restored to stock) |
+| the flip survives boot-time re-patching (unlike the VSH site, which Cobra rewrites to `0x8204`) | INF | LV2 kernel text is not re-patched at boot by Cobra's `modulespatch` (which targets VSH); `local_only/cobra_storage_ext.c:3379-3385` |
+| **webMAN MOD 1.47.48 exposes no HTTP endpoint that writes GameOS/VSH process memory** | P-public | §4 below |
 
 ---
 
-## 4. Procedure (replaces round-7 §3 in the full P3 run)
+## 4. Mechanism B — evaluated and rejected (evidence, not assertion)
 
-1. Pre-flight read-only SM-gate check — unchanged, round-7 §0.1 (confirm a selector-2 request can
-   resolve to an ability-bit-`0x8` SM object; if the gate rejects selector 2, STOP — no live lever
-   left, round-7 §6).
-2. §1 (round-7) — `poke.lv1` locate the `PS2_SW` record; read-back `/local_sys0/ps2emu/ps2_softemu.self` @ `0x12B238`.
-3. §2 (round-7) — `poke.lv1?12b24b=…` repoint image path to `ps2_netemu.self\0`; read-back.
-4. **Selector flip (this doc):** Mechanism A — verify `peek.lv2?a944 == 7c7f1b78` and
-   `peek.lv2?a928 == 7d800026`; peek-verify the trampoline region zero; poke the trampoline words
-   then the `0xa944` hook word; read-back all. (Fallback Mechanism B if the verify mismatches.)
-5. Keep `ss_server1` trio patched, `ss_server3` duo STOCK, bd-setup stubs STOCK (round-7 §3.4, §5.1).
-6. Launch via the XMB disc icon (`scratch/launch_disc_xmb.py`), then
-   `python -I tools/run_test.py --attach --keep`. Success = region-0 `first8 != 0x058000339b000000`
-   or `0x5004/0x46` status `!= 5`, fresh snapshot (round-7 §5.2).
-7. **Before any further PS2 launch:** restore stock netemu (installer, round-7 §5.4) and revert the
-   flip + the record (an optical-opening probe is not fail-open).
+Question: does webMAN MOD 1.47.48 expose an HTTP endpoint that *writes* VSH (`vsh.self`) process
+memory? **No.**
+
+`[P-int]` The webMAN source tree already mirrored in this repo
+(`local_only/webman_source_tree.json`, 15 891 paths, `aldostools/webMAN-MOD`) contains **no**
+`process`/`vsh`/`setmem` write endpoint. The complete HTTP surface for memory is
+`local_only/webman_debug_mem.h:201-489`, and it is *kernel/LV1/LV2 only*:
+
+* `poke.lv1` / `poke.lv2` → `poke_chunk_lv1/lv2` → `poke_lv1/pokeq`, i.e. `BASE_MEMORY | addr`
+  (`local_only/webman_debug_mem.h:14-42`, `358-380`). No `pid` parameter, no process selector.
+* `peek.lv2?…` reads the same kernel space (`:436`, `:451`).
+* `find.lv*` and `hexview.ps3` operate on the same LV1/LV2 space or on a **file** (`:213-280`,
+  `:382-411`) — `patch_file`/`dump.ps3?mem|lv1|lv2|vsh|flash` are all LV1/LV2/flash/file views;
+  `dump.ps3?vsh` is hard-coded to `start = 0x910000` (`:177`) — a *read* view, and the `0x910000`
+  value is precisely the discredited `+0x900000` mapping.
+
+`[P-public]` The public webMAN MOD source (fetched during this evaluation from
+`raw.githubusercontent.com/aldostools/webMAN-MOD/master/include/cmd/ps3mapi.h`) confirms the
+whole process-memory capability is `#ifdef PS3MAPI`:
+
+```
+else if(islike(param, "/setmem.ps3mapi")) { ps3mapi_setmem(pbuffer, html, param); }
+else if(islike(param, "/getmem.ps3mapi")) { ps3mapi_getmem(pbuffer, html, param); }
+```
+
+`ps3mapi_setmem` → `ps3mapi_patch_process(pid, address, buf, len, 0)` → PS3MAPI opcode `0x0032`
+via `system_call_6(SC_COBRA_SYSCALL8, SYSCALL8_OPCODE_PS3MAPI, PS3MAPI_OPCODE_SET_PROC_MEM, …)`
+(`local_only/webman_debug_mem.h:104-112` for the GET form, `0x0031`; the SET form is `0x0032`).
+That path needs (i) PS3MAPI compiled in, (ii) the PS3MAPI TCP API on port 7887, and (iii) a
+Cobra/PS3MAPI-enabled payload — `flags/other/flags_ps3mapi.h` in the webMAN tree is a separate
+build flag from the `DEBUG_MEM` surface this console demonstrably exposes. `[UNK]` whether this
+console's build enables it; `local_only/webman_cmds.txt` returned HTTP 404 when probed, and
+`local_only/webman_debug_mem.h` — the header matching this build's feature set — has no
+`PROCESS`/`MEMORY SET` handler at all.
+
+`[UNK]` Even if PS3MAPI were enabled, the VSH process base would still need deriving: the
+`+0x900000` figure is disproven, and no project dump or tool gives the live GameOS process base for
+`vsh.self`. So Mechanism B has **two** independent unknowns stacked on one another.
+
+**Decision: Mechanism B is not available with the tools we have. Mechanism A is the mechanism.**
+(If a future console probe shows `/setmem.ps3mapi` live, the fallback would be
+`/setmem.ps3mapi?pid=<vsh>&addr=<base+0xD4E28>&val=38a004f0` + `/…D4E34… 60638202`; do not assume
+it works.)
 
 ---
 
 ## 5. Stop conditions
 
-Unchanged from round-7 §6, plus: Mechanism A is pinned (§1.2), so the only remaining blocker is if
-the §1.3 read-back verify (`peek.lv2?a944`/`?a928`) mismatches on this boot **and** `0xa944` proves
-not live-writable — then fall back to Mechanism B, or if its PS3MAPI transport is also not exposed,
-report and stop (do not poke a mismatched or unproven site). The premise risk (that a
-soft-class construction makes the LV1 load worker run the privileged `0x5004/0x02`) remains the P3
-hypothesis under test.
+Same as round-7 §6, with §3 replaced by this plan:
+
+1. **Step 3.0 pre-flight must match byte-for-byte** (anchors A–E, the 9 trampoline slots, and
+   `tools/patch_lv2_cobra.py --check` = STOCK). Any mismatch → the addresses are boot-dependent or
+   a previous trampoline is armed → **do not poke**; clear/restore first or reboot.
+2. **Step 3.3 readback mismatch** → revert §4 immediately and STOP; do not launch.
+3. Round-7 §0.1 (SM ability-bit `0x8` gate) still governs whether selector 2 can be accepted — that
+   pre-flight is read-only and unchanged.
+4. Round-7 §5.2's success criteria are unchanged: `region0_read.first8 != 0x058000339b000000`
+   (ideally `delivered: cd001`), or the `0x5004/0x46` status field `!= 5`; fresh v13 snapshot
+   (`0x4f574e375a00000d`).
+5. **Revert before any further PS2 launch** — an optical-opening probe is not fail-open
+   (`AGENTS.md`): restore the stock netemu via the installer (round-7 §5.4), then §4 below, then
+   §2's record revert, and verify each with a peek.
 
 ---
 
-## 6. Claim register (delta from round-7)
+## 6. Revert (round-7 §5.3 adds this alongside its own reverts)
 
-| claim | class | citation |
-|---|---|---|
-| VSH site `0x16D4E28` is not LV2-mapped; `+0x900000` mapping wrong | P-console (this round) | round-7 §3.2 readback failure |
-| selector = `op` low byte, travels VSH→syscall379→LV2 sys_sm_shutdown→VUART2 packet→sysmgr | P-public/INF | `reference/AGY_8202_GRANT_FINDINGS.md:66-75,142-160` |
-| `sys_sm_shutdown` = syscall 379 | P-int | `docs/P0G_SOFTEMU_ANALYSIS.md:184` |
-| netemu reads only `0x40` of the block → size `0x40` under selector 2 tolerated | P-int/P-public | `reference/AGY_8202_GRANT_FINDINGS.md:393-396,409-413` |
-| param-block fix-up not needed for the v13 probe | INF | `experiments/netemu_firmware_probe1/src/owned.c:460-469`; `reference/AGY_ROUND6_FINDINGS.md:150-152` |
-| Cobra hook `param` local is not the SM-packet selector | P-public | `local_only/cobra_storage_ext.c:2552-2599,3447` |
-| VSH launch words PROVEN at ELF `0xD4E28`/`0xD4E34` | P-int | round-7 §3.1 (`scratch/round7_vsh.py`) |
-| PS3MAPI can write VSH process memory (`set_process_mem`) | P-public | `local_only/mamba_main.c:439-440`; `local_only/webman_debug_mem.h:84-116` |
-| webMAN HTTP exposes only peek/poke.lv1|lv2 (no per-pid process poke) | P-int | `local_only/webman_debug_mem.h:201-320` |
-| LV2 kernel text is live-RW-pokable | P-console | `tools/patch_lv2_cobra.py`; `tools/patch_all_live.py:38-56` |
-| LV2 4.93 syscall table @ `0x363be0` (descriptor-ptr, 1024 entries); sc379 `sys_sm_shutdown` = `0xa928` | P-int (this session) | `scratch/lv2_tbl.py`, `scratch/lv2_sc379.py` |
-| `op` held in r31; selector = op low byte emitted at `0xaa78`→`bl 0x261640`; valid ops converge at `0xaa5c`; flip site `0xa944` | P-int (this session) | `scratch/lv2_dis_smshutdown.py` |
-| `0xa944` is live-RW via poke.lv2 | **P-console 2026-12-04** | identical-write + readback, console stayed up |
-| live: `0xa928` Cobra-hooked (`b 0x5210f8`) but resumes body via `bl 0xa92c` → `0xa944`/`0xaa78` still run | **P-console 2026-12-04** | `scratch/peek_lv2_dump.py` |
-| live: PS2_SW record `/local_sys0/ps2emu/ps2_softemu.self` @0x12b238, ability `0x201226d` (bit0x8); TDU `SLES_544.66` inserted (PS2) | **P-console 2026-12-04** | `scratch/smgate_preflight.py`; webMAN disc info |
-| SM object gate address (round-7 `0x7a01b0`) is wrong for 4.93; selector-2 resolution still UNKNOWN | UNK | `scratch/smgate_preflight.py` (non-pointer data); round-7 §0.1 |
-| VSH pid + process base; PS3MAPI transport on this console (Mech B only) | UNK | §2 — needed only if A's read-back verify fails |
+```
+http://192.168.0.169/poke.lv2?aa5c=2fbe0000          # restore stock cmpdi cr7,r30,0x0
+for a in 53bd00 53bd08 53bd10 53bd18 53bd20 53bd28 53bd30 53bd38 53bd40; do
+  http://192.168.0.169/poke.lv2?$a=0000000000000000  # zero the trampoline
+done
+```
+
+Or, simplest and safest: **reboot** — all live LV1/LV2 pokes vanish with it
+(`docs/AUTOMATION.md`, `AGENTS.md`). If XMB is in a confusing/stuck state mid-session, use
+`python -I tools/ps3_auto.py restart` (webMAN `/restart.ps3`) rather than BT-pad navigation; a
+reboot clears the hook too, so re-apply §1, §2, §3 in order afterwards.

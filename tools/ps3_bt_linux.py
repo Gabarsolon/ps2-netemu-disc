@@ -150,8 +150,13 @@ def main():
     mode.add_argument('--restore-only', action='store_true')
     mode.add_argument('--wake', action='store_true')
     args = parser.parse_args()
-    if not sys.platform.startswith('linux'):
-        raise ProbeError('Direct USB backend requires Linux')
+    if sys.platform == 'win32':
+        from ps3_bt_probe import windows_native_usb_ready
+        if not windows_native_usb_ready():
+            raise ProbeError('Native Windows backend needs the dongle on WinUSB/libusbK '
+                             '(not BTHUSB, not shared to WSL, no Device Manager Code 10)')
+    elif not sys.platform.startswith('linux'):
+        raise ProbeError('Direct USB backend requires Linux, or Windows with WinUSB/libusbK')
     pair = load_pairing()
     wait_for_usb()
     radio = LinuxRadio(pair, keep_kernel_detached=args.wake or args.restore_only)

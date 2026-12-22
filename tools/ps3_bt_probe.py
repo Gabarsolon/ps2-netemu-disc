@@ -70,6 +70,26 @@ def windows_dongle_status():
     return result
 
 
+NATIVE_USB_SERVICES = {'winusb', 'libusbk', 'libusb0'}
+
+
+def windows_native_usb_ready():
+    """True when the external 0A12:0001 dongle is bound to a libusb-capable
+    Windows driver (WinUSB/libusbK/libusb0) and started cleanly, so PyUSB can
+    drive it natively without WSL. False when the dongle is absent (e.g. shared
+    out to WSL by usbipd, which removes it from Windows), still on BTHUSB, or in
+    a driver-start error (Device Manager Code 10). Never raises; off Windows the
+    status query returns None and this reports False."""
+    try:
+        devices = windows_dongle_status()
+    except OSError:
+        return False
+    if not devices or len(devices) != 1:
+        return False
+    device = devices[0]
+    return not device['problem'] and device['service'].lower() in NATIVE_USB_SERVICES
+
+
 def check_windows_dongle():
     devices = windows_dongle_status()
     if devices is None:

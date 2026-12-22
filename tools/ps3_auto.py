@@ -192,6 +192,32 @@ def recover(force, off_s, wait_s):
     return 3
 
 
+def restart(wait_s):
+    """Soft-reboot the console (webMAN /restart.ps3) and wait for XMB back.
+
+    Use when a live-poke session leaves the console in a confusing/stuck XMB
+    state (screensaver black screen, lost navigation, half-applied pokes). A
+    reboot clears ALL live LV1/LV2 RAM pokes (record repoint, Mechanism A hook)
+    and returns clean stock. If webMAN does not answer the reboot (already
+    frozen/down), fall back to the servo/plug recover path.
+    """
+    if http():
+        try:
+            http('/restart.ps3', timeout=6)
+        except Exception:
+            pass  # the console drops the connection as it goes down - expected
+        print('restart.ps3 sent; waiting for reboot')
+        time.sleep(20)  # let it actually go down before polling for return
+        took = wait_boot(wait_s)
+        if took is not None:
+            print(f'reboot: webMAN online {took:.0f} s after restart.ps3')
+            return 0
+        print(f'no XMB within {wait_s} s after soft reboot; falling back to recover')
+    else:
+        print('webMAN does not answer; console not at GameOS - using recover')
+    return recover(True, 30, wait_s)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -202,11 +228,15 @@ def main():
     r.add_argument('--force', action='store_true')
     r.add_argument('--off', type=int, default=30, help='seconds AC off (>=30 proven)')
     r.add_argument('--wait', type=int, default=180, help='seconds to wait for webMAN after AC on')
+    rs = sub.add_parser('restart')
+    rs.add_argument('--wait', type=int, default=180, help='seconds to wait for XMB after reboot')
     a = ap.parse_args()
     if a.cmd == 'state':
         return state()
     if a.cmd == 'grab':
         return grab(a.out)
+    if a.cmd == 'restart':
+        return restart(a.wait)
     return recover(a.force, max(a.off, 30), a.wait)
 
 
