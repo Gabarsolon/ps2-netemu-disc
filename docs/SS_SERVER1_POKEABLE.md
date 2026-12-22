@@ -954,3 +954,31 @@ injection or wrong-context call (process_read_disc_cmd takes spin_lock/suspend_i
 crashes/freezes the console (recoverable via AC-cut/servo; LV2 patch clears on reboot).
 Per AGENTS safety rules this new risky class is flagged before doing it. The strong
 inference is that it would confirm the block.
+
+## DEFINITIVE: LV2/GameOS is TORN DOWN during the PS2 session (2026-12-22)
+
+The owner-approved LV2-runs test gave a decisive signal via a steady LV2 counter at
+0x48fbe0 (idle rate ~44/s): it was 10,152,068 BEFORE a probe session and ~3,166 AFTER
+(now climbing 14989->15121). A monotonic LV2 counter dropping to ~0 = LV2/GameOS was
+TORN DOWN and RE-INITIALIZED across the PS2 session. So Cobra (an LV2 plugin) does NOT
+run during the netemu PS2 session -> it cannot serve the drive. Inference #4/#5 is now
+PROVEN.
+
+## FINAL CONCLUSION: copy-free straight-from-drive via netemu is blocked (no-flash scope)
+
+All angles converge, PROVEN on console with the fixed pipeline:
+ 1. netemu LPAR CANNOT AUTH the drive: 0x5004 sub-ops + the real softemu auth 0x5005/0x4b
+    -> status 5, message-laid/paid-independent (v18=v20). Unforgeable HV partition gate.
+ 2. BUS POWER IS IRRELEVANT: v19 with/without the sysmgr_ss vtable+0xc0 poke -> every
+    drive field identical (only timestamps differ).
+ 3. netemu LPAR drive read -> placeholder; the GameOS auth does not apply to it; and the
+    netemu LPAR OWNS the drive in PS2 mode (lv1_open_device of=1).
+ 4. LV2/GameOS is TORN DOWN during the PS2 session (0x48fbe0 reset) -> Cobra cannot serve.
+
+So BOTH routes are blocked: netemu-reads-drive (can't auth) and Cobra-serves-netemu
+(Cobra torn down + drive owned by PS2_NE_LPAR). Cobra reads the TDU disc only in GameOS
+(bus powered + authed there); nothing carries that into the netemu PS2-mode session.
+The only ways past are the HV disc-auth gate or the sysmgr_ss drive-claim/bus -- both
+HV-core, both revert as live pokes, both need a /dev_flash write (the project's hard-
+forbidden boundary). Within the authorized scope (netemu patch + live LV1/LV2 pokes,
+no flash, no copy), copy-free straight-from-drive playback is architecturally blocked.
