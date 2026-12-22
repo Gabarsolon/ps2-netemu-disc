@@ -1052,3 +1052,25 @@ single flash-byte change (the gate is hardware-tied HV config). This matches the
 in-scope goal is architecturally blocked by missing PS2-compatibility hardware. Everything that
 remains (Cobra reads TDU in GameOS) depends on the GameOS LPAR's HV-granted auth, which does not
 and cannot transfer to the netemu LPAR.
+
+## CORRECTION (2026-12-22): root cause is NOT missing hardware; auth is hardware-independent
+
+The prior "ROOT CAUSE: missing EE/GS hardware" section OVERSTATED it. Cobra/ss_server1 performs
+the PS2 disc SEND KEY auth IN GAMEOS on THIS non-BC slim (proven: /dev_bdvd reads the authed TDU
+content, 4.6MB SLES_544.66 ELF, with no EE/GS). So the drive-auth is HARDWARE-INDEPENDENT -- the
+BD drive + HV/ss_server1 do it; EE/GS is not required for the AUTH.
+
+Two SEPARATE things were conflated:
+ 1. Running as a HARDWARE PS2 emulator (ps2_emu/gxemu) needs EE/GS -> slim lacks -> Round-8
+    profile-flip black-screens. (Emulation, not auth.)
+ 2. The physical-disc drive-AUTH (SEND KEY) -> hardware-independent, done by ss_server1 in the
+    GameOS LPAR context.
+
+The real block: the HV grants the drive-auth to the GameOS LPAR (and HW/GX LPARs), NOT to the SW
+netemu LPAR (status 5), AND the drive re-locks on the GameOS->netemu LPAR handoff (auth-first test).
+These are HV per-LPAR authority/config + the sysmgr_ss drive-claim -- enforced in secure HV
+code/config that reloads on the transition (live pokes revert). So the goal is blocked WITHIN
+SCOPE (ps2_netemu.self patch + live pokes, no other-flash, no copy), but it is NOT physically
+impossible: an HV change that (a) grants the netemu LPAR the same drive-auth GameOS gets and
+(b) stops the re-lock on handoff could in principle boot the disc. That lives past the
+non-ps2_netemu.self /dev_flash boundary (forbidden) and is not yet pinned to exact targets.
