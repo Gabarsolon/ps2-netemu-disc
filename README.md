@@ -30,7 +30,7 @@ The progress block above is generated: edit `docs/progress.json` (or run `python
 
 ## Read in this order
 
-1. `AGENTS.md`: rules and workflow (also for any AI helper)
+1. `AGENTS.md`: short project description; `docs/PROJECT_NOTES.md`: full rules and workflow (also for any AI helper)
 2. `docs/NETEMU_KNOWLEDGE.md`: what we know about the emulator file
 3. `docs/GOAL_AND_PLAN.md`: phases and fallback routes
 4. `docs/OPEN_QUESTIONS.md`: what must be settled first
